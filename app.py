@@ -254,6 +254,38 @@ def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_ke
     raise RuntimeError(f"すべてのモデルで失敗しました。最後のエラー: {last_err}")
 
 
+def extract_entry_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
+    """BOAT RACE公式の出走表スクショ（1〜6号艇）を読み取る"""
+    prompt = (
+        "あなたは競艇（ボートレース）公式HPの『出走表』スクショ読取アシスタントです。"
+        "添付された1枚または複数枚のスクショから、開催場・レース番号・1〜6号艇の選手情報を厳密なJSONのみで返してください。\n"
+        "不明な項目はnullにしてください。\n"
+        "スキーマ:\n"
+        "{\n"
+        '  "venue": "大村" or null,\n'
+        '  "race_no": "12R" or null,\n'
+        '  "boats": [\n'
+        "    {\n"
+        '      "waku": 1,\n'
+        '      "player": "海老澤泰行",\n'
+        '      "reg_class": "3952/A1",\n'
+        '      "fl_text": "F0/L0",\n'
+        '      "avg_st": 0.14,\n'
+        '      "nat_rate": 6.77,\n'
+        '      "motor_no": 31,\n'
+        '      "motor_rate2": 42.5,\n'
+        '      "series_results": "1-1-3-1"\n'
+        "    }\n"
+        "  ]\n"
+        "}\n"
+        "注意:\n"
+        "- 選手名の空白は詰めてください。\n"
+        "- fl_text は 'F0/L0' や 'F1/L0' の形式で返してください。\n"
+        "- avg_st は数値（例: 0.14）、nat_rate は全国勝率の数値（例: 6.77）、motor_no は整数で返してください。"
+    )
+    return call_gemini_vision(images, prompt, api_key)
+
+
 def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
         "あなたは競艇（ボートレース）の直前情報スクショ読取アシスタントです。"
@@ -457,6 +489,16 @@ def apply_boat_records(
             try:
                 m_no = int(rec["motor_no"])
                 st.session_state[f"motor_{target_venue}_{target_race}_{w}"] = m_no
+                if rec.get("motor_rate2") is not None:
+                    r2 = float(rec["motor_rate2"])
+                    existing = motor_details.get((target_venue, m_no), {})
+                    if existing.get("motor_rate2") is None:
+                        motor_details[(target_venue, m_no)] = {
+                            **existing,
+                            "motor_no": m_no,
+                            "motor_rate2": r2,
+                            "motor_rank": rank_from_rate2(r2),
+                        }
                 md = motor_details.get((target_venue, m_no))
                 if md and rec.get("motor_rank") not in RANKS:
                     st.session_state[f"rank_{target_venue}_{target_race}_{w}"] = md.get("motor_rank", "中堅")
@@ -503,7 +545,7 @@ st.markdown(
     """
     <div class="kb-hero">
         <div class="kb-hero-title">艇メモ（競艇日和×テレボート風 予想ノート）</div>
-        <div class="kb-hero-desc">公式リンク集・モーター2連率/前検タイムAI読取・直前スクショ自動反映・備考メモ</div>
+        <div class="kb-hero-desc">公式リンク集・出走表/モーター前検/直前スクショAI読取・備考メモ</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -565,7 +607,58 @@ tab_pred, tab_entry, tab_choku, tab_memo, tab_links = st.tabs([
 
 # --- タブ2: 出走・取込 ---
 with tab_entry:
-    t_mot, t_json, t_hp, t_pdf = st.tabs(["モーター・前検評価", "JSON/CSV取込", "公式HPコピペ", "出走表PDF"])
+    t_entry_ocr, t_mot, t_json, t_hp, t_pdf = st.tabs([
+        "出走表スクショAI",
+        "モーター・前検評価",
+        "JSON/CSV取込",
+        "公式HPコピペ",
+        "出走表PDF",
+    ])
+
+    with t_entry_ocr:
+        st.markdown("#### 出走表スクショから自動反映（Gemini Vision・複数枚OK）")
+        st.caption("公式HPの出走表（1〜6号艇）スクショをアップすると、選手名・登録番号/級別・F/L・平均ST・全国勝率・モーターNo・今節成績を一括反映します。")
+        up_entry_imgs = st.file_uploader(
+            "出走表のスクショを選択（複数枚OK）",
+            type=["png", "jpg", "jpeg", "webp"],
+            accept_multiple_files=True,
+            key=f"up_entry_imgs_{venue}_{race_no}",
+        )
+        auto_sw_entry = st.checkbox("スクショ内の開催場・Rに自動切替する", value=True, key="chk_entry_auto_sw")
+        if not get_gemini_api_key():
+            st.text_input(
+                "Gemini APIキー（Secrets未設定時のみ）",
+                type="password",
+                key="runtime_gemini_api_key",
+            )
+        if st.button("スクショから出走表を自動反映", type="primary", key=f"btn_entry_ocr_{venue}_{race_no}"):
+            api_key = get_gemini_api_key()
+            if not up_entry_imgs:
+                st.warning("スクショ画像を1枚以上選択してください。")
+            elif not api_key:
+                st.warning("Streamlit Secrets に GEMINI_API_KEY を設定するか、上の入力欄にキーを入れてください。")
+            else:
+                try:
+                    with st.spinner("出走表を解析中（最大90秒）..."):
+                        img_payload = [(f.getvalue(), f.type or "image/png") for f in up_entry_imgs]
+                        parsed_e = extract_entry_from_images(img_payload, api_key)
+
+                    det_v = normalize_venue_name(parsed_e.get("venue", ""))
+                    det_r = str(parsed_e.get("race_no") or "").strip().upper()
+                    target_v = det_v if (auto_sw_entry and det_v in VENUES_24) else venue
+                    target_r = det_r if (auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
+
+                    if auto_sw_entry and det_v in VENUES_24:
+                        st.session_state["ctrl_venue_idx"] = VENUES_24.index(det_v)
+                    if auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]:
+                        st.session_state["ctrl_race_no"] = det_r
+
+                    boat_recs = parsed_e.get("boats") or []
+                    cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
+                    st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"出走表解析エラー: {e}")
 
     with t_mot:
         st.markdown("#### モーター・ボート・前検タイム評価（スクショAI読取 ＆ テキスト）")
