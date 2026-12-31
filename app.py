@@ -45,31 +45,41 @@ VENUES_24 = [
     "下関", "若松", "芦屋", "福岡", "唐津", "大村",
 ]
 
+# 全24場 公式HP ＆ モーター・前検タイム（抽選結果/ランキング）URL辞書
+VENUE_LINKS = {
+    "桐生": {"code": "01", "top": "https://www.kiryu-kyotei.com/", "motor": "https://www.kiryu-kyotei.com/modules/datafile/?page=index_motor"},
+    "戸田": {"code": "02", "top": "https://www.boatrace-toda.jp/", "motor": "https://www.boatrace-toda.jp/modules/datafile/?page=index_motor"},
+    "江戸川": {"code": "03", "top": "https://www.boatrace-edogawa.com/", "motor": "https://www.boatrace-edogawa.com/modules/datafile/?page=index_motor"},
+    "平和島": {"code": "04", "top": "https://www.heiwajima.gr.jp/", "motor": "https://www.heiwajima.gr.jp/modules/datafile/?page=index_motor"},
+    "多摩川": {"code": "05", "top": "https://www.boatrace-tamagawa.com/", "motor": "https://www.boatrace-tamagawa.com/modules/datafile/?page=index_motor"},
+    "浜名湖": {"code": "06", "top": "https://www.boatrace-hamanako.jp/", "motor": "https://www.boatrace-hamanako.jp/modules/datafile/?page=index_motor"},
+    "蒲郡": {"code": "07", "top": "https://www.gamagori-kyotei.com/", "motor": "https://www.gamagori-kyotei.com/modules/datafile/?page=index_motor"},
+    "常滑": {"code": "08", "top": "https://www.boatrace-tokoname.jp/", "motor": "https://www.boatrace-tokoname.jp/modules/datafile/?page=index_motor"},
+    "津": {"code": "09", "top": "https://www.boatrace-tsu.com/", "motor": "https://www.boatrace-tsu.com/modules/datafile/?page=index_motor"},
+    "三国": {"code": "10", "top": "https://www.boatrace-mikuni.jp/", "motor": "https://www.boatrace-mikuni.jp/modules/datafile/?page=index_motor"},
+    "びわこ": {"code": "11", "top": "https://www.boatrace-biwako.jp/", "motor": "https://www.boatrace-biwako.jp/modules/datafile/?page=index_motor"},
+    "住之江": {"code": "12", "top": "https://www.boatrace-suminoe.jp/", "motor": "https://www.boatrace-suminoe.jp/modules/datafile/?page=index_motor"},
+    "尼崎": {"code": "13", "top": "https://www.boatrace-amagasaki.jp/", "motor": "https://www.boatrace-amagasaki.jp/modules/datafile/?page=index_motor"},
+    "鳴門": {"code": "14", "top": "https://www.n14.jp/", "motor": "https://www.n14.jp/modules/datafile/?page=index_motor"},
+    "丸亀": {"code": "15", "top": "https://www.marugameboat.jp/", "motor": "https://www.marugameboat.jp/modules/datafile/?page=index_motor"},
+    "児島": {"code": "16", "top": "https://www.kojimaboat.jp/", "motor": "https://www.kojimaboat.jp/modules/datafile/?page=index_motor"},
+    "宮島": {"code": "17", "top": "https://www.boatrace-miyajima.com/", "motor": "https://www.boatrace-miyajima.com/modules/datafile/?page=index_motor"},
+    "徳山": {"code": "18", "top": "https://www.boatrace-tokuyama.jp/", "motor": "https://www.boatrace-tokuyama.jp/modules/datafile/?page=index_motor"},
+    "下関": {"code": "19", "top": "https://www.boatrace-shimonoseki.jp/", "motor": "https://www.boatrace-shimonoseki.jp/modules/datafile/?page=index_motor"},
+    "若松": {"code": "20", "top": "https://www.wmb.jp/", "motor": "https://www.wmb.jp/modules/datafile/?page=index_motor"},
+    "芦屋": {"code": "21", "top": "https://www.boatrace-ashiya.com/", "motor": "https://www.boatrace-ashiya.com/modules/datafile/?page=index_motor"},
+    "福岡": {"code": "22", "top": "https://www.boatrace-fukuoka.com/", "motor": "https://www.boatrace-fukuoka.com/modules/datafile/?page=index_motor"},
+    "唐津": {"code": "23", "top": "https://www.boatrace-karatsu.jp/", "motor": "https://www.boatrace-karatsu.jp/modules/datafile/?page=index_motor"},
+    "大村": {"code": "24", "top": "https://omurakyotei.jp/", "motor": "https://omurakyotei.jp/modules/datafile/?page=index_motor"},
+}
+
 VENUE_HIRAGANA_MAP = {
-    "きりゅう": "桐生",
-    "とだ": "戸田",
-    "えどがわ": "江戸川",
-    "へいわじま": "平和島",
-    "たまがわ": "多摩川",
-    "はまなこ": "浜名湖",
-    "がまごおり": "蒲郡",
-    "とこなめ": "常滑",
-    "つ": "津",
-    "みくに": "三国",
-    "びわこ": "びわこ",
-    "すみのえ": "住之江",
-    "あまがさき": "尼崎",
-    "なると": "鳴門",
-    "まるがめ": "丸亀",
-    "こじま": "児島",
-    "みやじま": "宮島",
-    "とくやま": "徳山",
-    "しものせき": "下関",
-    "わかまつ": "若松",
-    "あしや": "芦屋",
-    "ふくおか": "福岡",
-    "からつ": "唐津",
-    "おおむら": "大村",
+    "きりゅう": "桐生", "とだ": "戸田", "えどがわ": "江戸川", "へいわじま": "平和島",
+    "たまがわ": "多摩川", "はまなこ": "浜名湖", "がまごおり": "蒲郡", "とこなめ": "常滑",
+    "つ": "津", "みくに": "三国", "びわこ": "びわこ", "すみのえ": "住之江",
+    "あまがさき": "尼崎", "なると": "鳴門", "まるがめ": "丸亀", "こじま": "児島",
+    "みやじま": "宮島", "とくやま": "徳山", "しものせき": "下関", "わかまつ": "若松",
+    "あしや": "芦屋", "ふくおか": "福岡", "からつ": "唐津", "おおむら": "大村",
 }
 
 WIND_DIRS = ["なし", "向かい", "追い", "左横", "右横"]
@@ -134,6 +144,12 @@ st.markdown(
     .wx-arrow { font-size: 32px; line-height: 1; color: #EA580C; margin-top: 4px; font-weight: 900; }
     .wx-marks { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; color: #DC2626; border-bottom: 1.5px solid #94A3B8; padding-bottom: 2px; margin-bottom: 10px; }
     .wx-stand { background: #E2E8F0; border-top: 1px solid #94A3B8; text-align: center; padding: 6px; font-size: 12px; font-weight: 800; color: #334155; }
+    .link-card { background: #fff; border: 1px solid #CBD5E1; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .link-title { font-weight: 900; font-size: 14px; color: #0C4A6E; }
+    .link-btn { display: inline-block; padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 800; text-decoration: none; margin-right: 4px; }
+    .link-top { background: #F1F5F9; color: #0F172A; border: 1px solid #CBD5E1; }
+    .link-motor { background: #0284C7; color: #fff; }
+    .link-choku { background: #16A34A; color: #fff; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -251,7 +267,6 @@ def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) 
 
 
 def extract_motor_table_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
-    """公式HPの『モーター・ボート・前検タイム順位表』スクショを読み取る"""
     prompt = (
         "あなたは競艇（ボートレース）公式HPの『モーター・ボート・前検タイム』一覧表の読取アシスタントです。"
         "添付された1枚または複数枚のスクショから、表に載っている全行を漏れなく厳密なJSONのみで返してください。\n"
@@ -273,7 +288,7 @@ def extract_motor_table_from_images(images: list[tuple[bytes, str]], api_key: st
         "  ]\n"
         "}\n"
         "注意:\n"
-        "- 選手名の空白は詰めてください（例: '片岡 雅裕' -> '片岡雅裕'）。\n"
+        "- 選手名の空白は詰めてください。\n"
         "- motor_no, boat_no, rank_order は整数、motor_rate2, boat_rate2, zenken_time は数値で返してください。\n"
         "- 複数枚画像がある場合は重複行を除いて全行を結合してください。"
     )
@@ -427,7 +442,6 @@ def apply_boat_records(
             try:
                 m_no = int(rec["motor_no"])
                 st.session_state[f"motor_{target_venue}_{target_race}_{w}"] = m_no
-                # すでにモーター評価スクショ等で取り込み済みの2連率があればランク自動連動
                 md = motor_details.get((target_venue, m_no))
                 if md and rec.get("motor_rank") not in RANKS:
                     st.session_state[f"rank_{target_venue}_{target_race}_{w}"] = md.get("motor_rank", "中堅")
@@ -474,7 +488,7 @@ st.markdown(
     """
     <div class="kb-hero">
         <div class="kb-hero-title">艇メモ（競艇日和×テレボート風 予想ノート）</div>
-        <div class="kb-hero-desc">モーター2連率・前検タイムAI読取・直前スクショ自動反映・水面気象・備考メモ</div>
+        <div class="kb-hero-desc">公式リンク集・モーター2連率/前検タイムAI読取・直前スクショ自動反映・備考メモ</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -484,7 +498,6 @@ base_master = load_motors_csv("data/motors.csv")
 session_master = st.session_state.setdefault("session_motors", {})
 merged_master = {**base_master, **session_master}
 
-# {(venue, motor_no): {"rank_order": 1, "motor_rate2": 54.3, "boat_no": 36, "boat_rate2": 30.2, "zenken_time": 6.65, "player": "片岡雅裕", "motor_rank": "上位"}}
 motor_details: dict[tuple[str, int], dict] = st.session_state.setdefault("motor_details", {})
 player_memos: dict[str, str] = st.session_state.setdefault("player_memos", {})
 motor_memos: dict[str, str] = st.session_state.setdefault("motor_memos", {})
@@ -527,11 +540,12 @@ for waku, dp, dm, ds, dex, dtil, dw, dn, dsr, dreg, dfl, dst, dex_st, dcourse in
     st.session_state.setdefault(f"ex_st_{venue}_{race_no}_{waku}", dex_st)
     st.session_state.setdefault(f"course_{venue}_{race_no}_{waku}", dcourse)
 
-tab_pred, tab_entry, tab_choku, tab_memo = st.tabs([
+tab_pred, tab_entry, tab_choku, tab_memo, tab_links = st.tabs([
     "🏆 予想・買い目",
     "📋 出走・取込",
     "⏱ 直前情報（展示）",
     "📝 備考・機力一覧",
+    "🔗 公式リンク",
 ])
 
 # --- タブ2: 出走・取込 ---
@@ -598,19 +612,16 @@ with tab_entry:
                             "player_class": str(r.get("player_class", "")),
                             "motor_rank": m_rank,
                         }
-                        # 既存の motor_master 互換辞書にも反映
                         session_master[(target_v, m_no)] = {
                             "rate2": m_rate or 35.0,
                             "comment": f"2連{m_rate:.1f}% 前検{z_time:.2f}" if (m_rate and z_time) else "",
                         }
-                        # 備考メモにも自動要約を追加（未入力時）
                         m_key = f"{target_v}_{m_no}"
                         if m_key not in motor_memos and m_rate is not None:
                             rk_txt = f"{r_ord}位/" if r_ord else ""
                             zk_txt = f" 前検{z_time:.2f}" if z_time else ""
                             motor_memos[m_key] = f"{rk_txt}2連{m_rate:.1f}%{zk_txt}"
 
-                        # 現在のレースに該当機番がいれば即座にランク更新
                         for w in range(1, 7):
                             if st.session_state.get(f"motor_{target_v}_{race_no}_{w}") == m_no:
                                 st.session_state[f"rank_{target_v}_{race_no}_{w}"] = m_rank
@@ -943,7 +954,6 @@ with tab_pred:
             f_html = f"<span class='kb-f-alert'>⚠F{b['f_count']}</span>" if b["f_count"] > 0 else ""
             st_html = f"<span class='kb-f-alert'>{b['st_tag']}</span>" if b["st_tag"] else ""
 
-            # モーター2連率・順位・前検タイム・ボート2連率チップ
             m_rate_txt = f" {b['motor_rate2']:.1f}%" if b.get("motor_rate2") is not None else ""
             m_ord_txt = f"/{b['motor_order']}位" if b.get("motor_order") is not None else ""
             motor_chip = f"<span class='kb-chip-motor'>⚙機{b['motor_no']}({b['motor_rank']}{m_rate_txt}{m_ord_txt})</span>"
@@ -1069,3 +1079,37 @@ with tab_memo:
     with c_r:
         st.markdown("##### 📝 モーターメモ")
         st.dataframe(pd.DataFrame([{"キー": k, "メモ": v} for k, v in sorted(motor_memos.items())]), hide_index=True, use_container_width=True)
+
+# --- タブ5: 公式リンク（24場・モーター前検・直前情報） ---
+with tab_links:
+    cur_info = VENUE_LINKS[venue]
+    cur_code = cur_info["code"]
+    r_num = int(race_no.replace("R", ""))
+    official_before = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r_num}&jcd={cur_code}"
+    official_list = f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={r_num}&jcd={cur_code}"
+
+    st.markdown(f"#### 🚤 選択中の開催場：{cur_code} {venue}（{race_no}）")
+    b1, b2, b3, b4 = st.columns(4)
+    b1.link_button("🔧 モーター・前検タイム", cur_info["motor"], use_container_width=True, type="primary")
+    b2.link_button("⏱ 公式 直前情報", official_before, use_container_width=True)
+    b3.link_button("📋 公式 出走表", official_list, use_container_width=True)
+    b4.link_button("🏠 場 公式HPトップ", cur_info["top"], use_container_width=True)
+
+    st.divider()
+    st.markdown("#### 🗺 全24場 公式HP・モーター前検リンク一覧")
+    st.caption("※一部の場は独自リニューアル等で『モーター・前検』URLが別階層の場合があります。その場合は『公式HP』または『直前』から開いてください。")
+    for v_name in VENUES_24:
+        info = VENUE_LINKS[v_name]
+        jcd = info["code"]
+        b_url = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=1&jcd={jcd}"
+        st.markdown(
+            f"<div class='link-card'>"
+            f"<div class='link-title'>{jcd} {v_name}</div>"
+            f"<div>"
+            f"<a class='link-btn link-motor' href='{info['motor']}' target='_blank' rel='noopener noreferrer'>モーター・前検</a>"
+            f"<a class='link-btn link-choku' href='{b_url}' target='_blank' rel='noopener noreferrer'>公式 直前情報</a>"
+            f"<a class='link-btn link-top' href='{info['top']}' target='_blank' rel='noopener noreferrer'>公式HP</a>"
+            f"</div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
