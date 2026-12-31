@@ -1,6 +1,7 @@
 import streamlit as st
-from logic import calc_scores, suggest_formations, suggest_scenario
+from logic import calc_scores, judge_race_type, suggest_formations, suggest_scenario
 from motor_master import (
+    extract_text_from_pdf,
     infer_motor_rank,
     load_motors_csv,
     parse_entry_lines,
@@ -42,8 +43,51 @@ base_master = load_motors_csv("data/motors.csv")
 session_master = st.session_state.setdefault("session_motors", {})
 merged_master = {**base_master, **session_master}
 
-with st.expander("出走表・モーター評価の一括取込（このセッション内）", expanded=False):
-    tab_entry, tab_motor = st.tabs(["出走表（枠 選手 モーターNo）", "モーター評価（No 2連率 メモ）"])
+with st.expander("出走表PDF・テキスト・モーター評価の取込", expanded=False):
+    tab_pdf, tab_entry, tab_motor = st.tabs([
+        "出走表PDF",
+        "出走表テキスト",
+        "モーター評価（セッション内）",
+    ])
+
+    with tab_pdf:
+        uploaded_pdf = st.file_uploader(
+            "出走表PDFをアップロード（テキスト埋め込みPDF対応）",
+            type=["pdf"],
+            key=f"pdf_uploader_{venue}_{race_no}",
+        )
+        extracted_key = f"pdf_text_{venue}_{race_no}"
+        if uploaded_pdf is not None:
+            try:
+                pdf_text = extract_text_from_pdf(uploaded_pdf.getvalue())
+                st.session_state[extracted_key] = pdf_text
+            except Exception as e:
+                st.error(f"PDFの読み込みに失敗しました: {e}")
+
+        pdf_preview = st.text_area(
+            "抽出テキスト（必要なら微調整してから反映）",
+            value=st.session_state.get(extracted_key, ""),
+            height=150,
+            key=f"pdf_edit_{venue}_{race_no}",
+        )
+        if st.button("PDF抽出内容から出走表を反映", key=f"apply_pdf_{venue}_{race_no}"):
+            parsed = parse_entry_lines(pdf_preview)
+            if not parsed:
+                st.warning(
+                    "枠・選手・モーターNoを自動抽出できませんでした。"
+                    "スキャン画像PDFの場合は、抽出テキスト欄に「1 選手名 12」形式で直して反映してください。"
+                )
+            else:
+                for item in parsed:
+                    w = item["waku"]
+                    m_no = item["motor_no"]
+                    st.session_state[f"player_{venue}_{race_no}_{w}"] = item["player"]
+                    st.session_state[f"motor_{venue}_{race_no}_{w}"] = m_no
+                    st.session_state[f"rank_{venue}_{race_no}_{w}"] = infer_motor_rank(
+                        merged_master.get((venue, m_no))
+                    )
+                st.success(f"{len(parsed)}艇分を反映しました。")
+                st.rerun()
 
     with tab_entry:
         entry_text = st.text_area(
@@ -111,7 +155,14 @@ for waku, default_player, default_motor, default_style, default_ex in DEFAULTS:
 
         motor_rank = c3.selectbox("機力", RANKS, key=r_key)
         style = c4.selectbox("決まり手", STYLES, key=s_key)
-        ex_time = c5.number_input("展示", min_value=6.40, max_value=7.20, step=0.01, format="%.2f", key=e_key)
+        ex_time = c5.number_input(
+            "展示",
+            min_value=6.40,
+            max_value=7.20,
+            step=0.01,
+            format="%.2f",
+            key=e_key,
+        )
 
         info = merged_master.get((venue, motor_no))
         if info:
@@ -129,11 +180,18 @@ for waku, default_player, default_motor, default_style, default_ex in DEFAULTS:
         })
 
 ranked = calc_scores(boats, bio_enabled=bio_enabled)
+race_label, race_reason = judge_race_type(ranked)
 scenario = suggest_scenario(ranked)
 formations = suggest_formations(ranked)
 
 st.divider()
 st.subheader("予想ランキング")
+
+if race_label == "本命レース":
+    st.success(f"【{race_label}】{race_reason}")
+else:
+    st.warning(f"【{race_label}】{race_reason}")
+
 st.info(scenario)
 
 for idx, b in enumerate(ranked, start=1):
