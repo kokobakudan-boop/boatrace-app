@@ -134,7 +134,7 @@ st.markdown(
     .st-head { background: #1D4ED8; color: #fff; font-weight: 800; text-align: center; padding: 6px; font-size: 13px; }
     .st-row { display: grid; grid-template-columns: 44px 1fr 74px; align-items: center; border-top: 1px solid rgba(29, 78, 216, 0.22); padding: 6px 8px; }
     .st-waku { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-weight: 900; border: 1.5px solid #334155; }
-    .st-lane { position: relative; height: 34px; display: flex; align-items: center; overflow: hidden; }
+    .st-lane { position: relative; height: 34px; display: flex; align-items: center; overflow: visible; }
     .st-line { position: absolute; left: 84%; top: 0; bottom: 0; width: 3px; background: #FACC15; box-shadow: 0 0 0 1px rgba(180, 83, 9, 0.35); z-index: 1; }
     .st-boat { position: relative; z-index: 2; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 900; border: 1.5px solid #0F172A; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2); white-space: nowrap; }
     .st-val { text-align: right; font-weight: 900; font-size: 13px; padding-left: 6px; }
@@ -449,14 +449,16 @@ def wind_arrow_for_dir(wind_dir: str, custom_arrow: str = "") -> str:
 
 def calc_boat_left_pct(course: int, ex_st_text: str) -> int:
     is_f, val = parse_ex_st_value(ex_st_text)
-    base_at_line = 50 + (course - 1) * 5.2
+    line_pct = 84.0
     if val is None:
-        return max(12, min(86, int(base_at_line)))
+        return int(line_pct - 22 - (course - 1) * 2.0)
     if is_f:
-        pos = 76.0 + min(14.0, val * 120.0)
-    else:
-        pos = base_at_line + (0.14 - val) * 160.0
-    return max(10, min(89, int(round(pos))))
+        # Fは黄色い線(84%)を突き抜けて右側へ出る（Fが深いほど右へ）
+        pos = line_pct + 4.0 + min(14.0, val * 140.0)
+        return max(88, min(99, int(round(pos))))
+    # 通常ST: 0.00で線際(約83%)、遅くなるほど左へ下がる
+    pos = line_pct - 1.5 - (val * 260.0) - ((course - 1) * 1.2)
+    return max(14, min(83, int(round(pos))))
 
 
 def apply_boat_records(
@@ -1159,7 +1161,7 @@ with tab_pred:
                 f"<div class='st-row'>"
                 f"<div class='st-waku' style='background:{bg};color:{fg};'>{w}</div>"
                 f"<div class='st-lane'><div class='st-line'></div>"
-                f"<div class='st-boat' style='background:{bg};color:{fg};position:absolute;left:{boat_left}%;transform:translateX(-100%);'>🚤 {w}</div></div>"
+                f"<div class='st-boat' style='background:{bg};color:{fg};position:absolute;left:{boat_left}%;transform:translateX(-85%);'>🚤 {w}</div></div>"
                 f"<div class='st-val {st_cls}'>{b['ex_st']}</div></div>"
             )
         st.markdown(
@@ -1241,4 +1243,5 @@ with tab_links:
             f"</div>"
             f"</div>",
             unsafe_allow_html=True,
+        )
         )
