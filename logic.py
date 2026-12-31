@@ -13,7 +13,6 @@ MOTOR_SCORE = {
     "下位": 10,
 }
 
-# 場ごとのイン補正（大村・徳山は強め、戸田・江戸川・平和島は弱め）
 VENUE_IN_BONUS = {
     "大村": 10.0,
     "徳山": 8.0,
@@ -46,7 +45,6 @@ def parse_series_avg(series_str: str) -> float | None:
 
 
 def parse_ex_st_value(st_text: str) -> tuple[bool, float | None]:
-    """'F.09' -> (True, 0.09), '.15' -> (False, 0.15)"""
     if not st_text:
         return False, None
     s = str(st_text).strip().upper().replace(" ", "")
@@ -112,6 +110,41 @@ def calc_st_bonus(st_text: str) -> tuple[float, str]:
     return 0.0, ""
 
 
+def calc_zenken_and_rate_bonus(b: dict, best_zenken: float | None) -> float:
+    """モーター2連率・ボート2連率・前検タイムの補正値を算出"""
+    bonus = 0.0
+
+    m_rate = b.get("motor_rate2")
+    if m_rate is not None:
+        try:
+            mr = float(m_rate)
+            # 35%を基準に、45%で+6pt、54%で+11.4pt、28%で-4.2pt
+            bonus += max(-8.0, min(14.0, (mr - 35.0) * 0.6))
+        except (TypeError, ValueError):
+            pass
+
+    b_rate = b.get("boat_rate2")
+    if b_rate is not None:
+        try:
+            br = float(b_rate)
+            # 35%基準で ±3pt 程度
+            bonus += max(-3.0, min(4.0, (br - 35.0) * 0.25))
+        except (TypeError, ValueError):
+            pass
+
+    z_time = b.get("zenken_time")
+    if z_time is not None and best_zenken is not None:
+        try:
+            zt = float(z_time)
+            diff = max(0.0, zt - best_zenken)
+            # 前検トップなら+6pt、0.05差で+3.5pt、0.12以上差で0pt
+            bonus += max(0.0, 6.0 - diff * 50.0)
+        except (TypeError, ValueError):
+            pass
+
+    return round(bonus, 2)
+
+
 def calc_scores(
     boats: list[dict],
     venue: str = "住之江",
@@ -119,8 +152,13 @@ def calc_scores(
     wind_speed: float = 0.0,
     bio_enabled: bool = True,
     f_penalty_enabled: bool = False,
+    best_zenken: float | None = None,
 ) -> list[dict]:
     best_time = min(b["ex_time"] for b in boats)
+    if best_zenken is None:
+        z_vals = [float(b["zenken_time"]) for b in boats if b.get("zenken_time") is not None]
+        best_zenken = min(z_vals) if z_vals else None
+
     venue_in = VENUE_IN_BONUS.get(venue, 0.0)
     results = []
 
@@ -148,6 +186,7 @@ def calc_scores(
 
         wind_bonus = calc_wind_bonus(b["waku"], wind_dir, wind_speed)
         st_bonus, st_tag = calc_st_bonus(b.get("ex_st", ""))
+        zk_bonus = calc_zenken_and_rate_bonus(b, best_zenken)
 
         bonus = BIO_BONUS[b["style"]] if bio_enabled else 1.0
         base = (
@@ -159,6 +198,7 @@ def calc_scores(
             + tilt_score
             + wind_bonus
             + st_bonus
+            + zk_bonus
             - f_pen
         )
         total = round(base * bonus, 1)
@@ -169,6 +209,7 @@ def calc_scores(
             "avg_finish": avg_fin,
             "f_count": f_count,
             "st_tag": st_tag,
+            "zk_bonus": zk_bonus,
             "score": total,
         })
 
@@ -207,7 +248,7 @@ def suggest_scenario(ranked: list[dict], venue: str = "住之江", wind_dir: str
 
     wind_note = f"（{wind_dir}風 {wind_speed:.0f}m）" if wind_dir != "なし" and wind_speed > 0 else ""
     if top["waku"] == 1 or (b1 and b1["motor_rank"] != "下位" and b1["f_count"] == 0 and b1_gap <= 5.0):
-        opps = [str(b["waku"]) for b in ranked if b["waku"] != 1][:3]
+        opps = [str(b["w"]) if "w" in b else str(b["waku"]) for b in ranked if b["waku"] != 1][:3]
         return f"1号艇の逃げ本線{wind_note}：相手は {', '.join(opps)} 号艇"
     return f"{waku}号艇の{top['style']}本線{wind_note}：イン崩れ・道中戦に注意"
 
