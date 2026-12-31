@@ -12,6 +12,19 @@ MOTOR_SCORE = {
 }
 
 
+def parse_series_avg(series_str: str) -> float | None:
+    """'1-1-3-2' のような今節成績文字列から平均着順を返す"""
+    if not series_str:
+        return None
+    nums = []
+    for ch in str(series_str).replace(" ", "").replace("-", "").replace("/", ""):
+        if ch in "123456":
+            nums.append(int(ch))
+    if not nums:
+        return None
+    return round(sum(nums) / len(nums), 2)
+
+
 def calc_scores(boats: list[dict], bio_enabled: bool = True) -> list[dict]:
     best_time = min(b["ex_time"] for b in boats)
     results = []
@@ -19,12 +32,22 @@ def calc_scores(boats: list[dict], bio_enabled: bool = True) -> list[dict]:
     for b in boats:
         m_score = MOTOR_SCORE[b["motor_rank"]]
         t_score = max(0.0, 50.0 - (b["ex_time"] - best_time) * 200.0)
+
+        # 全国勝率ボーナス（基準5.00から上下に最大±10pt程度）
+        nat_rate = b.get("nat_rate", 5.0) or 5.0
+        r_score = max(-10.0, min(15.0, (nat_rate - 5.0) * 5.0))
+
+        # 今節成績ボーナス（平均着順3.50基準。1着平均なら+15pt、6着平均なら-15pt）
+        avg_fin = parse_series_avg(b.get("series_results", ""))
+        s_score = (3.5 - avg_fin) * 6.0 if avg_fin is not None else 0.0
+
         bonus = BIO_BONUS[b["style"]] if bio_enabled else 1.0
-        total = round((m_score + t_score) * bonus, 1)
+        total = round((m_score + t_score + r_score + s_score) * bonus, 1)
 
         results.append({
             **b,
             "diff_time": round(b["ex_time"] - best_time, 2),
+            "avg_finish": avg_fin,
             "score": total,
         })
 
