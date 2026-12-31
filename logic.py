@@ -149,4 +149,21 @@ def update_feedback_from_result(
     予想順位と実際の着順のズレから、選手ごとの補正スコアを更新する。
     予想より良かった選手は＋補正、悪かった選手は−補正。
     """
-   pred_rank_map = {b["waku"]: idx + 1 for idx, b in enumerate(ranked)}
+    pred_rank_map = {b["waku"]: idx + 1 for idx, b in enumerate(ranked)}
+    updated = dict(current_feedback)
+
+    for actual_pos, waku in enumerate(actual_order, start=1):
+        boat = next((b for b in ranked if b["waku"] == waku), None)
+        if not boat:
+            continue
+        player_key = str(boat.get("player", "")).replace(" ", "").replace(" ", "")
+        if not player_key:
+            continue
+        pred_pos = pred_rank_map.get(waku, actual_pos)
+        delta = (pred_pos - actual_pos) * step
+       updated[player_key] = round(
+            max(-15.0, min(15.0, updated.get(player_key, 0.0) + delta)),
+            1,
+        )
+
+    return updated
