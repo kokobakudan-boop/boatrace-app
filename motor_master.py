@@ -81,10 +81,11 @@ def _clean_player_name(raw: str) -> str:
 
 def parse_entry_lines(text: str) -> list[dict]:
     """
-    以下をまとめて抽出する:
-    - 整形済み6行: '1 寺田千恵 14' / '3, 樋口由加里, 15'
-    - 公式HP出走表ページのコピペ（タブ/空白/改行混在）
-    - 任意オプションの展示タイム（末尾に 6.72 のような値があれば ex_time に入れる）
+    以下の形式を抽出する:
+    - 簡易3項目: '1 中澤和志 31'
+    - 拡張6項目: '1 中澤和志 31 6.77 16.67 1-1-1-1-3-1-4-1'
+      （枠 選手名 モーターNo 全国勝率 モーター2連率 今節成績）
+    - 公式HPコピペ（複数行ブロック）
     """
     entries: list[dict] = []
     seen_wakus: set[int] = set()
@@ -92,31 +93,38 @@ def parse_entry_lines(text: str) -> list[dict]:
     normalized = re.sub(r"\u3000", " ", text)
     lines = [ln.strip() for ln in normalized.splitlines() if ln.strip()]
 
-    # 1) 1行完結パターン（整形6行・CSV風・簡易行）
     for line in lines:
-        m = re.match(
-            r"^\s*([1-6])(?:号艇)?[\s,、/]+([^\s,、/0-9]{1,12})[\s,、/]+(\d{1,3})(?:[\s,、/]+(6\.\d{2}|7\.\d{2}))?\s*$",
-            line,
-        )
-        if m:
-            waku = int(m.group(1))
-            if waku in seen_wakus:
+        parts = [p for p in re.split(r"[\s,、]+", line) if p]
+        if len(parts) >= 3 and re.fullmatch(r"[1-6](?:号艇)?", parts[0]):
+            waku = int(parts[0][0])
+            motor_token = parts[2]
+            if waku in seen_wakus or not motor_token.isdigit():
                 continue
-            seen_wakus.add(waku)
-            item = {
+
+            item: dict = {
                 "waku": waku,
-                "player": _clean_player_name(m.group(2)),
-                "motor_no": int(m.group(3)),
+                "player": _clean_player_name(parts[1]),
+                "motor_no": int(motor_token),
             }
-            if m.group(4):
-                item["ex_time"] = float(m.group(4))
+            if len(parts) >= 4:
+                val = _to_float(parts[3])
+                if val is not None and 1.0 <= val <= 10.0:
+                    item["nat_rate"] = val
+            if len(parts) >= 5:
+                val2 = _to_float(parts[4])
+                if val2 is not None and 0.0 <= val2 <= 100.0:
+                    item["motor_rate2"] = val2
+            if len(parts) >= 6:
+                item["series_results"] = parts[5]
+
+            seen_wakus.add(waku)
             entries.append(item)
 
     if len(entries) >= 6:
         entries.sort(key=lambda x: x["waku"])
         return entries
 
-    # 2) 公式HPコピペ向け：枠番行または先頭数字を起点にブロック走査
+    # 公式HPコピペ向け：ブロック走査
     for idx, line in enumerate(lines):
         m_waku = re.match(r"^([1-6])(?:\s|$)", line)
         if not m_waku:
@@ -126,9 +134,8 @@ def parse_entry_lines(text: str) -> list[dict]:
             continue
 
         window = " ".join(lines[idx : idx + 6])
-        # 登番(4桁) + 選手名 + モーター番号(1〜3桁) + 2連率(%) の並びを探す
         m_hp = re.search(
-            r"\b\d{4}\b\s*([^\d\n]{2,14}?)\s+(?:A1|A2|B1|B2)?[\s\d./-]*?(\d{1,3})\s+\d{1,2}\.\d{1,2}",
+            r"\b\d{4}\b\s*([^\d\n]{2,14}?)\s+(?:A1|A2|B1|B2)?[\s\d./-]*?(\d{1,3})\s+(\d{1,2}\.\d{1,2})",
             window,
         )
         if m_hp:
@@ -136,18 +143,18 @@ def parse_entry_lines(text: str) -> list[dict]:
             motor_no = int(m_hp.group(2))
             if player and 1 <= motor_no <= 150:
                 seen_wakus.add(waku)
-                item = {"waku": waku, "player": player, "motor_no": motor_no}
-                m_ex = re.search(r"\b(6\.\d{2}|7\.\d{2})\b", window)
-                if m_ex:
-                    item["ex_time"] = float(m_ex.group(1))
-                entries.append(item)
+                entries.append({
+                    "waku": waku,
+                    "player": player,
+                    "motor_no": motor_no,
+                    "motor_rate2": float(m_hp.group(3)),
+                })
 
     entries.sort(key=lambda x: x["waku"])
     return entries
 
 
 def extract_text_from_pdf(file_bytes: bytes) -> str:
-    """PDFバイト列から全ページのテキストを抽出する"""
     reader = PdfReader(io.BytesIO(file_bytes))
     pages = []
     for page in reader.pages:
