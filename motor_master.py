@@ -81,7 +81,6 @@ def _clean_player_name(raw: str) -> str:
 
 
 def _extract_finish_series(lines: list[str], start_idx: int, end_idx: int) -> str:
-    """ブロック内の着順行（1-6がタブ区切りで並ぶ行）を抽出する"""
     for k in range(start_idx, end_idx):
         cells = [c.strip() for c in lines[k].split("\t")]
         non_empty = [c for c in cells if c != ""]
@@ -91,7 +90,6 @@ def _extract_finish_series(lines: list[str], start_idx: int, end_idx: int) -> st
 
 
 def _parse_tabbed_boatrace_hp(lines: list[str]) -> list[dict]:
-    """公式HPの出走表コピペ（1〜6枠のタブ区切りブロック）を抽出する"""
     entries: list[dict] = []
     seen_wakus: set[int] = set()
 
@@ -100,8 +98,10 @@ def _parse_tabbed_boatrace_hp(lines: list[str]) -> list[dict]:
         if re.fullmatch(r"[1-6]", line.strip()):
             w = int(line.strip())
             if w not in seen_wakus and idx + 2 < len(lines):
-                # 次の数行に 登録番号/級別 がある行だけ枠番として採用
-                if any(re.search(r"\b\d{4}\s*/\s*[AB][12]\b", lines[k]) for k in range(idx + 1, min(idx + 5, len(lines)))):
+                if any(
+                    re.search(r"\b\d{4}\s*/\s*[AB][12]\b", lines[k])
+                    for k in range(idx + 1, min(idx + 5, len(lines)))
+                ):
                     seen_wakus.add(w)
                     waku_indices.append((idx, w))
 
@@ -123,9 +123,8 @@ def _parse_tabbed_boatrace_hp(lines: list[str]) -> list[dict]:
             continue
 
         block_text = "\t".join(block_lines)
-
         fl_match = re.search(r"\b(F\d+)\b.*?\b(L\d+)\b", block_text)
-        fl_text = f"{fl_match.group(1)}/{fl_match.group(2)}" if fl_match else ""
+        fl_text = f"{fl_match.group(1)}/{fl_match.group(2)}" if fl_match else "F0/L0"
 
         m_stats = re.search(
             r"F\d+\s*\t+\s*L\d+\s*\t+\s*([0-9.]+)\s*\t+"
@@ -134,10 +133,9 @@ def _parse_tabbed_boatrace_hp(lines: list[str]) -> list[dict]:
             r"(\d{1,3})\s*\t+([0-9.]+)",
             block_text,
         )
-
         series_results = _extract_finish_series(block_lines, reg_line_idx + 2, len(block_lines))
 
-        item: dict = {
+        entries.append({
             "waku": waku,
             "player": player,
             "motor_no": int(m_stats.group(3)) if m_stats else 1,
@@ -147,8 +145,7 @@ def _parse_tabbed_boatrace_hp(lines: list[str]) -> list[dict]:
             "nat_rate": _to_float(m_stats.group(2)) if m_stats else None,
             "motor_rate2": _to_float(m_stats.group(4)) if m_stats else None,
             "series_results": series_results,
-        }
-        entries.append(item)
+        })
 
     entries.sort(key=lambda x: x["waku"])
     return entries
@@ -164,7 +161,6 @@ def parse_entry_lines(text: str) -> list[dict]:
 
     entries: list[dict] = []
     seen_wakus: set[int] = set()
-
     for line in lines:
         parts = [p for p in re.split(r"[\s,、]+", line.strip()) if p]
         if len(parts) >= 3 and re.fullmatch(r"[1-6](?:号艇)?", parts[0]):
@@ -172,7 +168,6 @@ def parse_entry_lines(text: str) -> list[dict]:
             motor_token = parts[2]
             if waku in seen_wakus or not motor_token.isdigit():
                 continue
-
             item: dict = {
                 "waku": waku,
                 "player": _clean_player_name(parts[1]),
@@ -188,7 +183,6 @@ def parse_entry_lines(text: str) -> list[dict]:
                     item["motor_rate2"] = val2
             if len(parts) >= 6:
                 item["series_results"] = parts[5]
-
             seen_wakus.add(waku)
             entries.append(item)
 
@@ -196,14 +190,49 @@ def parse_entry_lines(text: str) -> list[dict]:
     return entries
 
 
+def parse_chokuzen_text(text: str) -> list[dict]:
+    """
+    展示後の直前情報コピペを解析する。
+    例:
+    中澤 和志	52.0kg	6.77	-0.5
+    2	間野 兼礼	52.2kg	6.78	-0.5
+    """
+    normalized = unicodedata.normalize("NFKC", text)
+    results: list[dict] = []
+    seen_wakus: set[int] = set()
+
+    for idx, raw_line in enumerate(normalized.splitlines()):
+        line = raw_line.strip()
+        if not line:
+            continue
+        # 体重(kg) + 展示タイム(6.xx / 7.xx) + チルト(-0.5〜3.0) を含む行を拾う
+        m = re.search(
+            r"(?:^([1-6])\s+)?([^\d\t]+?)\s+(\d{2}\.\d)kg\s+(6\.\d{2}|7\.\d{2})\s+(-?\d(?:\.\d)?)",
+            line,
+        )
+        if not m:
+            continue
+
+        waku_str, player_raw, weight_str, ex_str, tilt_str = m.groups()
+        waku = int(waku_str) if waku_str else (1 if idx == 0 and 1 not in seen_wakus else None)
+        if waku is not None and waku not in seen_wakus:
+            seen_wakus.add(waku)
+
+        results.append({
+            "waku": waku,
+            "player": _clean_player_name(player_raw),
+            "weight": float(weight_str),
+            "ex_time": float(ex_str),
+            "tilt": float(tilt_str),
+        })
+
+    return results
+
+
 def extract_text_from_pdf(file_bytes: bytes) -> str:
     reader = PdfReader(io.BytesIO(file_bytes))
-    pages = []
-    for page in reader.pages:
-        txt = page.extract_text() or ""
-        if txt.strip():
-            pages.append(txt)
-    return "\n".join(pages)
+    pages = [page.extract_text() or "" for page in reader.pages]
+    return "\n".join(p for p in pages if p.strip())
 
 
 def _to_float(val: str | None) -> float | None:
