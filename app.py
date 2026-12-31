@@ -1,7 +1,10 @@
+import base64
 import json
 import re
 import pandas as pd
 import streamlit as st
+import urllib.error
+import urllib.request
 from logic import (
     calc_scores,
     judge_race_type,
@@ -45,6 +48,7 @@ VENUES_24 = [
 WIND_DIRS = ["なし", "向かい", "追い", "左横", "右横"]
 RANKS = ["上位", "中堅", "下位"]
 STYLES = ["逃げ", "差し", "まくり差し", "まくり"]
+GEMINI_MODEL = "gemini-3.8-flash"
 
 DEFAULTS = [
     (1, "海老澤泰行", 31, "逃げ", 6.79, 0.0, 54.4, 6.77, "1-1-1-1-3-1-4-1", "3952/A1", "F0/L0", 0.14, "F.01", 1),
@@ -91,8 +95,6 @@ st.markdown(
     .st-boat { position: relative; z-index: 2; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 900; border: 1.5px solid #0F172A; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2); white-space: nowrap; }
     .st-val { text-align: right; font-weight: 900; font-size: 13px; padding-left: 6px; }
     .st-f { color: #DC2626; }
-
-    /* 水面気象情報カード（公式イメージ風） */
     .wx-card { border: 2px solid #1E40AF; border-radius: 6px; overflow: hidden; background: linear-gradient(180deg, #7DD3FC 0%, #BAE6FD 72%, #E0F2FE 100%); margin-bottom: 12px; }
     .wx-head { background: #1E40AF; color: #fff; font-weight: 800; font-size: 13px; text-align: center; padding: 6px 10px; }
     .wx-body { padding: 12px 12px 10px 12px; }
@@ -111,6 +113,16 @@ st.markdown(
 
 def norm_player_key(name: str) -> str:
     return str(name).replace(" ", "").replace("\u3000", "").strip()
+
+
+def get_gemini_api_key() -> str:
+    try:
+        key = st.secrets.get("GEMINI_API_KEY", "")
+        if key:
+            return str(key).strip()
+    except Exception:
+        pass
+    return str(st.session_state.get("runtime_gemini_api_key", "")).strip()
 
 
 def parse_ex_table_paste(text: str) -> list[dict]:
@@ -168,9 +180,6 @@ def parse_start_ex_paste(text: str) -> list[dict]:
 
 
 def parse_weather_paste(text: str) -> dict:
-    """
-    水面気象情報コピペから風向・風速・気温・天候・水温・波高・時刻を抽出する。
-    """
     t = text.strip()
     out: dict = {}
 
@@ -199,7 +208,6 @@ def parse_weather_paste(text: str) -> dict:
             out["weather"] = cond
             break
 
-    # 風向判定（日本語・矢印・方角）
     if "向かい" in t or "↓" in t or "↙" in t or "↘" in t:
         out["wind_dir"] = "向かい"
     elif "追い" in t or "↑" in t or "↗" in t or "↖" in t:
@@ -209,7 +217,6 @@ def parse_weather_paste(text: str) -> dict:
     elif "右横" in t or "→" in t:
         out["wind_dir"] = "右横"
 
-    # 表示用矢印
     m_arrow = re.search(r"[↑↗→↘↓↙←↖]", t)
     if m_arrow:
         out["arrow"] = m_arrow.group(0)
@@ -217,17 +224,79 @@ def parse_weather_paste(text: str) -> dict:
     return out
 
 
+def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
+    """Gemini Vision API でボートレース直前情報・スタート展示・水面気象のスクショをJSON化"""
+    parts = [
+        {
+            "text": (
+                "あなたは競艇（ボートレース）の直前情報スクショ読取アシスタントです。"
+                "添付画像から読み取れる情報を厳密なJSONのみで返してください（Markdownコードブロック不要）。"
+                "不明な項目はnullにしてください。\n"
+                "スキーマ:\n"
+                "{\n"
+                '  "weather": {\n'
+                '    "time_label": "10R時点" or null,\n'
+                '    "wind_dir": "向かい" | "追い" | "左横" | "右横" | "なし" | null,\n'
+                '    "wind_speed": number or null,\n'
+                '    "air_temp": "2.0℃" or null,\n'
+                '    "weather": "曇り" or null,\n'
+                '    "water_temp": "7.0℃" or null,\n'
+                '    "wave_height": "1cm" or null,\n'
+                '    "arrow": "↑" or "↓" or "←" or "→" or null\n'
+                "  },\n"
+                '  "boats": [\n'
+                '    {"waku": 1, "weight": 54.4, "ex_time": 6.79, "tilt": 0.0, "course": 1, "ex_st": "F.01"}\n'
+                "  ]\n"
+                "}\n"
+                "スタート展示の並び順（上から1コース〜6コース）をcourseに反映し、"
+                "フライング表示は 'F.01' のように先頭にFを付けてください。"
+            )
+        }
+    ]
+    for raw_bytes, mime_type in images:
+        parts.append({
+            "inline_data": {
+                "mime_type": mime_type or "image/png",
+                "data": base64.b64encode(raw_bytes).decode("ascii"),
+            }
+        })
+
+    payload = {
+        "contents": [{"parts": parts}],
+        "generationConfig": {
+            "temperature": 0.1,
+            "responseMimeType": "application/json",
+        },
+    }
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Gemini API HTTP {e.code}: {detail[:300]}") from e
+
+    candidates = body.get("candidates") or []
+    if not candidates:
+        raise RuntimeError("Gemini API から候補が返りませんでした。")
+    text_out = "".join(
+        p.get("text", "")
+        for p in (candidates[0].get("content", {}).get("parts") or [])
+    ).strip()
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text_out, flags=re.IGNORECASE | re.DOTALL).strip()
+    return json.loads(cleaned)
+
+
 def wind_arrow_for_dir(wind_dir: str, custom_arrow: str = "") -> str:
     if custom_arrow:
         return custom_arrow
-    mapping = {
-        "向かい": "↓",
-        "追い": "↑",
-        "左横": "←",
-        "右横": "→",
-        "なし": "・",
-    }
-    return mapping.get(wind_dir, "↑")
+    return {"向かい": "↓", "追い": "↑", "左横": "←", "右横": "→", "なし": "・"}.get(wind_dir, "↑")
 
 
 def calc_boat_left_pct(course: int, ex_st_text: str) -> int:
@@ -236,11 +305,9 @@ def calc_boat_left_pct(course: int, ex_st_text: str) -> int:
     if val is None:
         return max(12, min(86, int(base_at_line)))
     if is_f:
-        offset = min(14.0, val * 120.0)
-        pos = 76.0 + offset
+        pos = 76.0 + min(14.0, val * 120.0)
     else:
-        st_shift = (0.14 - val) * 160.0
-        pos = base_at_line + st_shift
+        pos = base_at_line + (0.14 - val) * 160.0
     return max(10, min(89, int(round(pos))))
 
 
@@ -310,7 +377,7 @@ st.markdown(
     """
     <div class="kb-hero">
         <div class="kb-hero-title">艇メモ（競艇日和×テレボート風 予想ノート）</div>
-        <div class="kb-hero-desc">水面気象情報・場特性・スタート展示ST・JSON/CSV取込・備考メモ</div>
+        <div class="kb-hero-desc">スクショAI自動反映・3分割コピペ・水面気象情報・スタート展示ST・備考メモ</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -503,7 +570,7 @@ with tab_entry:
             elif m_key in motor_memos:
                 del motor_memos[m_key]
 
-# --- タブ3: 直前情報（展示・スタート展示・水面気象の3分割コピペ） ---
+# --- タブ3: 直前情報（3分割コピペ ＋ ④スクショAI自動反映） ---
 with tab_choku:
     col_cz1, col_cz2, col_cz3 = st.columns(3, gap="medium")
 
@@ -545,6 +612,49 @@ with tab_choku:
                 st.rerun()
             else:
                 st.warning("風速などを読み取れませんでした。")
+
+    with st.container(border=True):
+        st.markdown("#### ④ スクショから自動反映（Gemini Vision・複数枚OK）")
+        st.caption("直前情報・スタート展示・水面気象のスクショを選んで押すだけで一括反映します。")
+        up_imgs = st.file_uploader(
+            "スクショ画像を選択（PNG / JPG / WEBP）",
+            type=["png", "jpg", "jpeg", "webp"],
+            accept_multiple_files=True,
+            key=f"up_choku_imgs_{venue}_{race_no}",
+        )
+        if not get_gemini_api_key():
+            st.text_input(
+                "Gemini APIキー（未設定時のみ・このセッション限定）",
+                type="password",
+                key="runtime_gemini_api_key",
+            )
+        if st.button("④ スクショを解析して反映", type="primary", key=f"btn_ocr_imgs_{venue}_{race_no}"):
+            api_key = get_gemini_api_key()
+            if not up_imgs:
+                st.warning("スクショ画像を1枚以上選択してください。")
+            elif not api_key:
+                st.warning("Streamlit Secrets の GEMINI_API_KEY か、上の入力欄にAPIキーを入れてください。")
+            else:
+                try:
+                    with st.spinner("スクショを解析中..."):
+                        img_payload = [(f.getvalue(), f.type or "image/png") for f in up_imgs]
+                        parsed_all = extract_chokuzen_from_images(img_payload, api_key)
+
+                    wx_data = parsed_all.get("weather") or {}
+                    if wx_data.get("wind_speed") is not None:
+                        st.session_state["ctrl_wind_speed"] = float(wx_data["wind_speed"])
+                    if wx_data.get("wind_dir") in WIND_DIRS:
+                        st.session_state["ctrl_wind_dir"] = wx_data["wind_dir"]
+                    for k in ["time_label", "weather", "air_temp", "water_temp", "wave_height", "arrow"]:
+                        if wx_data.get(k):
+                            wx_meta[k] = str(wx_data[k])
+
+                    boat_recs = parsed_all.get("boats") or []
+                    cnt = apply_boat_records(boat_recs, venue, race_no, player_memos, motor_memos)
+                    st.success(f"スクショから {cnt}艇分と気象情報を反映しました。")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"スクショ解析エラー: {e}")
 
     st.divider()
     for waku in range(1, 7):
@@ -648,7 +758,6 @@ with tab_pred:
             unsafe_allow_html=True,
         )
 
-        # 水面気象情報カード（画像イメージ再現）
         arrow_ch = wind_arrow_for_dir(wind_dir, wx_meta.get("arrow", ""))
         wind_label = f"風速 {wind_speed:.0f}m" if float(wind_speed).is_integer() else f"風速 {wind_speed:.1f}m"
         st.markdown(
@@ -674,7 +783,6 @@ with tab_pred:
             unsafe_allow_html=True,
         )
 
-        # スタート展示ボート図
         st_rows = []
         for b in sorted(boats, key=lambda x: x["course"]):
             w = b["waku"]
