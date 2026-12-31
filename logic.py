@@ -32,6 +32,24 @@ def calc_scores(boats: list[dict], bio_enabled: bool = True) -> list[dict]:
     return results
 
 
+def judge_race_type(ranked: list[dict], diff_threshold: float = 10.0) -> tuple[str, str]:
+    """1号艇逃げの優位性から、本命レース／穴レースを判定する"""
+    if not ranked:
+        return "穴レース", "データ不足"
+
+    top = ranked[0]
+    second = ranked[1] if len(ranked) > 1 else None
+    gap = (top["score"] - second["score"]) if second else 999.0
+
+    if top["waku"] == 1 and top["style"] == "逃げ" and gap >= diff_threshold:
+        return "本命レース", f"1号艇逃げ優勢（2位との差 +{gap:.1f}pt）"
+
+    return (
+        "穴レース",
+        f"{top['waku']}号艇（{top['style']}）が軸候補（2位との差 +{gap:.1f}pt）",
+    )
+
+
 def suggest_scenario(ranked: list[dict]) -> str:
     top = ranked[0]
     waku = top["waku"]
