@@ -1,4 +1,5 @@
 import base64
+from datetime import datetime, timedelta, timezone
 import json
 import re
 import pandas as pd
@@ -45,32 +46,31 @@ VENUES_24 = [
     "下関", "若松", "芦屋", "福岡", "唐津", "大村",
 ]
 
-# 全24場 公式HP ＆ モーター・前検タイム（抽選結果/ランキング）URL辞書
 VENUE_LINKS = {
-    "桐生": {"code": "01", "top": "https://www.kiryu-kyotei.com/", "motor": "https://www.kiryu-kyotei.com/modules/datafile/?page=index_motor"},
-    "戸田": {"code": "02", "top": "https://www.boatrace-toda.jp/", "motor": "https://www.boatrace-toda.jp/modules/datafile/?page=index_motor"},
-    "江戸川": {"code": "03", "top": "https://www.boatrace-edogawa.com/", "motor": "https://www.boatrace-edogawa.com/modules/datafile/?page=index_motor"},
-    "平和島": {"code": "04", "top": "https://www.heiwajima.gr.jp/", "motor": "https://www.heiwajima.gr.jp/modules/datafile/?page=index_motor"},
-    "多摩川": {"code": "05", "top": "https://www.boatrace-tamagawa.com/", "motor": "https://www.boatrace-tamagawa.com/modules/datafile/?page=index_motor"},
-    "浜名湖": {"code": "06", "top": "https://www.boatrace-hamanako.jp/", "motor": "https://www.boatrace-hamanako.jp/modules/datafile/?page=index_motor"},
-    "蒲郡": {"code": "07", "top": "https://www.gamagori-kyotei.com/", "motor": "https://www.gamagori-kyotei.com/modules/datafile/?page=index_motor"},
-    "常滑": {"code": "08", "top": "https://www.boatrace-tokoname.jp/", "motor": "https://www.boatrace-tokoname.jp/modules/datafile/?page=index_motor"},
-    "津": {"code": "09", "top": "https://www.boatrace-tsu.com/", "motor": "https://www.boatrace-tsu.com/modules/datafile/?page=index_motor"},
-    "三国": {"code": "10", "top": "https://www.boatrace-mikuni.jp/", "motor": "https://www.boatrace-mikuni.jp/modules/datafile/?page=index_motor"},
-    "びわこ": {"code": "11", "top": "https://www.boatrace-biwako.jp/", "motor": "https://www.boatrace-biwako.jp/modules/datafile/?page=index_motor"},
-    "住之江": {"code": "12", "top": "https://www.boatrace-suminoe.jp/", "motor": "https://www.boatrace-suminoe.jp/modules/datafile/?page=index_motor"},
-    "尼崎": {"code": "13", "top": "https://www.boatrace-amagasaki.jp/", "motor": "https://www.boatrace-amagasaki.jp/modules/datafile/?page=index_motor"},
-    "鳴門": {"code": "14", "top": "https://www.n14.jp/", "motor": "https://www.n14.jp/modules/datafile/?page=index_motor"},
-    "丸亀": {"code": "15", "top": "https://www.marugameboat.jp/", "motor": "https://www.marugameboat.jp/modules/datafile/?page=index_motor"},
-    "児島": {"code": "16", "top": "https://www.kojimaboat.jp/", "motor": "https://www.kojimaboat.jp/modules/datafile/?page=index_motor"},
-    "宮島": {"code": "17", "top": "https://www.boatrace-miyajima.com/", "motor": "https://www.boatrace-miyajima.com/modules/datafile/?page=index_motor"},
-    "徳山": {"code": "18", "top": "https://www.boatrace-tokuyama.jp/", "motor": "https://www.boatrace-tokuyama.jp/modules/datafile/?page=index_motor"},
-    "下関": {"code": "19", "top": "https://www.boatrace-shimonoseki.jp/", "motor": "https://www.boatrace-shimonoseki.jp/modules/datafile/?page=index_motor"},
-    "若松": {"code": "20", "top": "https://www.wmb.jp/", "motor": "https://www.wmb.jp/modules/datafile/?page=index_motor"},
-    "芦屋": {"code": "21", "top": "https://www.boatrace-ashiya.com/", "motor": "https://www.boatrace-ashiya.com/modules/datafile/?page=index_motor"},
-    "福岡": {"code": "22", "top": "https://www.boatrace-fukuoka.com/", "motor": "https://www.boatrace-fukuoka.com/modules/datafile/?page=index_motor"},
-    "唐津": {"code": "23", "top": "https://www.boatrace-karatsu.jp/", "motor": "https://www.boatrace-karatsu.jp/modules/datafile/?page=index_motor"},
-    "大村": {"code": "24", "top": "https://omurakyotei.jp/", "motor": "https://omurakyotei.jp/modules/datafile/?page=index_motor"},
+    "桐生": {"code": "01", "top": "https://www.kiryu-kyotei.com/"},
+    "戸田": {"code": "02", "top": "https://www.boatrace-toda.jp/"},
+    "江戸川": {"code": "03", "top": "https://www.boatrace-edogawa.com/"},
+    "平和島": {"code": "04", "top": "https://www.heiwajima.gr.jp/"},
+    "多摩川": {"code": "05", "top": "https://www.boatrace-tamagawa.com/"},
+    "浜名湖": {"code": "06", "top": "https://www.boatrace-hamanako.jp/"},
+    "蒲郡": {"code": "07", "top": "https://www.gamagori-kyotei.com/"},
+    "常滑": {"code": "08", "top": "https://www.boatrace-tokoname.jp/"},
+    "津": {"code": "09", "top": "https://www.boatrace-tsu.com/"},
+    "三国": {"code": "10", "top": "https://www.boatrace-mikuni.jp/"},
+    "びわこ": {"code": "11", "top": "https://www.boatrace-biwako.jp/"},
+    "住之江": {"code": "12", "top": "https://www.boatrace-suminoe.jp/"},
+    "尼崎": {"code": "13", "top": "https://www.boatrace-amagasaki.jp/"},
+    "鳴門": {"code": "14", "top": "https://www.n14.jp/"},
+    "丸亀": {"code": "15", "top": "https://www.marugameboat.jp/"},
+    "児島": {"code": "16", "top": "https://www.kojimaboat.jp/"},
+    "宮島": {"code": "17", "top": "https://www.boatrace-miyajima.com/"},
+    "徳山": {"code": "18", "top": "https://www.boatrace-tokuyama.jp/"},
+    "下関": {"code": "19", "top": "https://www.boatrace-shimonoseki.jp/"},
+    "若松": {"code": "20", "top": "https://www.wmb.jp/"},
+    "芦屋": {"code": "21", "top": "https://www.boatrace-ashiya.com/"},
+    "福岡": {"code": "22", "top": "https://www.boatrace-fukuoka.com/"},
+    "唐津": {"code": "23", "top": "https://www.boatrace-karatsu.jp/"},
+    "大村": {"code": "24", "top": "https://omurakyotei.jp/"},
 }
 
 VENUE_HIRAGANA_MAP = {
@@ -85,7 +85,12 @@ VENUE_HIRAGANA_MAP = {
 WIND_DIRS = ["なし", "向かい", "追い", "左横", "右横"]
 RANKS = ["上位", "中堅", "下位"]
 STYLES = ["逃げ", "差し", "まくり差し", "まくり"]
-GEMINI_MODEL = "gemini-3.8-flash"
+
+GEMINI_MODELS = [
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+]
 
 DEFAULTS = [
     (1, "海老澤泰行", 31, "逃げ", 6.79, 0.0, 54.4, 6.77, "1-1-1-1-3-1-4-1", "3952/A1", "F0/L0", 0.14, "F.01", 1),
@@ -214,29 +219,36 @@ def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_ke
             "responseMimeType": "application/json",
         },
     }
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={api_key}"
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Gemini API HTTP {e.code}: {detail[:300]}") from e
 
-    candidates = body.get("candidates") or []
-    if not candidates:
-        raise RuntimeError("Gemini API から候補が返りませんでした。")
-    text_out = "".join(
-        p.get("text", "")
-        for p in (candidates[0].get("content", {}).get("parts") or [])
-    ).strip()
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text_out, flags=re.IGNORECASE | re.DOTALL).strip()
-    return json.loads(cleaned)
+    last_err = None
+    for model_name in GEMINI_MODELS:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=45) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            candidates = body.get("candidates") or []
+            if not candidates:
+                raise RuntimeError(f"{model_name} から候補が返りませんでした。")
+            text_out = "".join(
+                p.get("text", "")
+                for p in (candidates[0].get("content", {}).get("parts") or [])
+            ).strip()
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text_out, flags=re.IGNORECASE | re.DOTALL).strip()
+            return json.loads(cleaned)
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")
+            last_err = f"Gemini API HTTP {e.code} ({model_name}): {detail[:250]}"
+            if e.code in (503, 429, 404):
+                continue
+            raise RuntimeError(last_err) from e
+
+    raise RuntimeError(f"すべてのモデルが混雑または利用不可でした。最後のエラー: {last_err}")
 
 
 def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
@@ -1080,10 +1092,6 @@ with tab_memo:
         st.markdown("##### 📝 モーターメモ")
         st.dataframe(pd.DataFrame([{"キー": k, "メモ": v} for k, v in sorted(motor_memos.items())]), hide_index=True, use_container_width=True)
 
-# --- タブ5: 公式リンク（24場・モーター前検・直前情報） ---
-with tab_links:
-   from datetime import datetime, timedelta, timezone
-
 # --- タブ5: 公式リンク（出走表/直前情報は公式固定・前検はトップ+検索） ---
 with tab_links:
     JST = timezone(timedelta(hours=9))
@@ -1093,12 +1101,9 @@ with tab_links:
     cur_code = cur_info["code"]
     r_num = int(race_no.replace("R", ""))
 
-    # BOAT RACE公式（日付・場コード・R付き）
     official_list = f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={r_num}&jcd={cur_code}&hd={today_hd}"
     official_before = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r_num}&jcd={cur_code}&hd={today_hd}"
     official_index = "https://www.boatrace.jp/owpc/pc/race/index"
-
-    # 2番案：各場公式トップ ＋ 前検・モーター一発検索
     search_motor = f"https://www.google.com/search?q={venue}+モーター+前検タイム"
 
     st.markdown(f"#### 🚤 選択中の開催場：{cur_code} {venue}（{race_no} / {today_hd}）")
