@@ -1,10 +1,11 @@
 import re
 
+# バイオ燃料補正は「まくりがやや流れやすい」程度の控えめな係数に調整
 BIO_BONUS = {
     "逃げ": 1.00,
-    "差し": 1.15,
-    "まくり差し": 1.20,
-    "まくり": 0.90,
+    "差し": 1.02,
+    "まくり差し": 1.03,
+    "まくり": 0.95,
 }
 
 MOTOR_SCORE = {
@@ -58,7 +59,10 @@ def calc_scores(
         avg_fin = parse_series_avg(b.get("series_results", ""))
         s_score = (3.5 - avg_fin) * 6.0 if avg_fin is not None else 0.0
 
-        # チルト補正（跳ねてるほど伸び寄り・少し加点）
+        # イン枠の基本優位性（ボートレース本来の1コース有利を素直に加味）
+        course_bonus = 10.0 if b["waku"] == 1 else (3.0 if b["waku"] == 2 else 0.0)
+
+        # チルト補正
         tilt = float(b.get("tilt", -0.5) or -0.5)
         tilt_score = max(0.0, tilt + 0.5) * 3.0
 
@@ -66,12 +70,12 @@ def calc_scores(
         f_count = parse_flying_count(b.get("fl_text", ""))
         f_pen = (f_count * 4.0) if f_penalty_enabled else 0.0
 
-        # 過去の結果フィードバック補正（選手名キー）
+        # 過去の結果フィードバック補正
         player_key = str(b.get("player", "")).replace(" ", "").replace(" ", "")
         fb_score = float(fb.get(player_key, 0.0))
 
         bonus = BIO_BONUS[b["style"]] if bio_enabled else 1.0
-        base = m_score + t_score + r_score + s_score + tilt_score - f_pen + fb_score
+        base = m_score + t_score + r_score + s_score + course_bonus + tilt_score - f_pen + fb_score
         total = round(base * bonus, 1)
 
         results.append({
@@ -88,55 +92,101 @@ def calc_scores(
 
 
 def judge_race_type(ranked: list[dict], diff_threshold: float = 10.0) -> tuple[str, str]:
+    """
+    イン逃げ本線か、逃げ崩れ（別頭本線）かを素直に判定する。
+    """
     if not ranked:
         return "穴レース", "データ不足"
+
     top = ranked[0]
     second = ranked[1] if len(ranked) > 1 else None
     gap = (top["score"] - second["score"]) if second else 999.0
 
-    if top["waku"] == 1 and top["style"] == "逃げ" and gap >= diff_threshold:
-        return "本命レース", f"1号艇逃げ優勢（2位との差 +{gap:.1f}pt）"
-    return "穴レース", f"{top['waku']}号艇（{top['style']}）が軸候補（2位との差 +{gap:.1f}pt）"
+    b1 = next((b for b in ranked if b["waku"] == 1), None)
+    b1_gap = (top["score"] - b1["score"]) if b1 else 999.0
+
+    # 1号艇が1位なら素直に「本命レース（イン逃げ）」
+    if top["waku"] == 1:
+        return "本命レース", f"1号艇イン逃げ本線（2位との差 +{gap:.1f}pt）"
+
+    # 2〜3位が僅差で1号艇が残れる範囲なら「本命レース（1号艇粘り・差し警戒）」
+    if b1 and b1["motor_rank"] != "下位" and b1["f_count"] == 0 and b1_gap <= 5.0:
+        return "本命レース", f"1号艇逃げ中心・{top['waku']}号艇の{top['style']}警戒（差 {b1_gap:.1f}pt）"
+
+    # 1号艇が明確に不利なときだけ、そのトップ艇を頭にしたレースとして扱う
+    return (
+        "穴レース",
+        f"イン崩れ注意：{top['waku']}号艇（{top['style']}）が頭候補（2位との差 +{gap:.1f}pt）",
+    )
 
 
 def suggest_scenario(ranked: list[dict]) -> str:
     top = ranked[0]
     waku = top["waku"]
     style = top["style"]
-    second_waku = ranked[1]["waku"] if len(ranked) > 1 else None
-    third_waku = ranked[2]["waku"] if len(ranked) > 2 else None
+    b1 = next((b for b in ranked if b["waku"] == 1), None)
+    b1_gap = (top["score"] - b1["score"]) if b1 else 999.0
 
-    if style == "まくり差し":
-        if second_waku is not None and third_waku is not None:
-            return f"{waku}コースまくり差し警戒：{waku}-{second_waku}-全 / {waku}-{third_waku}-{second_waku} 軸目線"
-        return f"{waku}コースまくり差し警戒：軸は{waku}号艇、相手は機力・展示上位"
+    if top["waku"] == 1 or (b1 and b1["motor_rank"] != "下位" and b1["f_count"] == 0 and b1_gap <= 5.0):
+        opps = [str(b["waku"]) for b in ranked if b["waku"] != 1][:3]
+        return f"1号艇の逃げ本線：相手は {', '.join(opps)} 号艇（道中戦・抜きも警戒）"
+
     if style == "差し":
-        return f"{waku}号艇の差し本線：相手は展示上位とモーター上位"
+        return f"{waku}号艇の差し本線：1号艇が2着に残る形（{waku}-1-全）も押さえ"
+    if style == "まくり差し":
+        return f"{waku}号艇のまくり差し本線：内残りと展示上位をヒモに"
     if style == "まくり":
-        return f"{waku}号艇のまくり注意（バイオ補正で過信禁物）"
-    return f"{waku}号艇中心：モーター上位・展示差を重視してヒモ選び"
+        return f"{waku}号艇のまくり展開：外連動や差され（抜き・恵まれ）に注意"
+
+    return f"{waku}号艇中心：機力上位と展示上位へ流す形"
 
 
 def suggest_formations(ranked: list[dict]) -> dict:
-    top, second, third, fourth = ranked[0], ranked[1], ranked[2], ranked[3]
+    """
+    イン逃げそうなら素直に `1-23-234` 系。
+    逃げなさそうなら、その崩し手（トップ艇）を頭にしたフォーメーションを表示。
+    """
+    top = ranked[0]
+    b1 = next((b for b in ranked if b["waku"] == 1), None)
+    b1_gap = (top["score"] - b1["score"]) if b1 else 999.0
+
+    # イン逃げ本線
+    if top["waku"] == 1 or (b1 and b1["motor_rank"] != "下位" and b1["f_count"] == 0 and b1_gap <= 5.0):
+        others = [b["waku"] for b in ranked if b["waku"] != 1]
+        second_list = sorted(others[:2])
+        third_list = sorted(others[:3])
+        formation_3t = f"1 - {''.join(map(str, second_list))} - {''.join(map(str, third_list))}"
+        return {
+            "pattern": "イン逃げ本線（1号艇頭）",
+            "formation_3t": formation_3t,
+            "note": "1号艇が逃げ切る前提の王道フォーメーション。点数も絞れて見やすい形。",
+        }
+
+    # 逃げなさそうな場合（別頭本線）
     axis = top["waku"]
-    opponents_2nd = sorted({second["waku"], third["waku"]})
-    opponents_3rd = sorted({b["waku"] for b in ranked[:4] if b["waku"] != axis})
+    others = [b["waku"] for b in ranked if b["waku"] != axis]
+    second_list = sorted(others[:2])
+    third_list = sorted(others[:4])
 
-    if top["style"] in ("差し", "まくり差し"):
-        pattern = "差し・まくり差し軸（バイオ補正型）"
-        formation_3t = f"{axis} - {'/'.join(map(str, opponents_2nd))} - {'/'.join(map(str, opponents_3rd))}"
-        note = "1着固定にしつつ、2〜3着は機力上位と展示差が小さい艇を広めに拾う形"
+    if top["style"] == "差し":
+        pattern = f"{axis}号艇 差し本線"
+        note = "1号艇が流れたり差されたりする展開想定。2着に1号艇や展示上位を置く形。"
+    elif top["style"] == "まくり差し":
+        pattern = f"{axis}号艇 まくり差し本線"
+        note = "センター・外から突き抜ける展開想定。相手はイン残りと機力上位。"
     elif top["style"] == "まくり":
-        pattern = "まくり主導（叩き合い警戒）"
-        formation_3t = f"{axis} - {second['waku']}/{fourth['waku']} - 全"
-        note = "バイオ環境では突き抜け切れないケースもあるため、2着折り返しやヒモ穴を意識"
+        pattern = f"{axis}号艇 まくり本線"
+        note = "一撃まくりの展開想定。外枠の連動や道中の抜きも視野に入れた形。"
     else:
-        pattern = "逃げベース（相手絞り）"
-        formation_3t = f"{axis} - {second['waku']}/{third['waku']} - {second['waku']}/{third['waku']}/{fourth['waku']}"
-        note = "機力下位を切って、上位・中堅＋展示上位に絞る形"
+        pattern = f"{axis}号艇 頭本線"
+        note = "イン崩れを想定した頭固定フォーメーション。"
 
-    return {"pattern": pattern, "formation_3t": formation_3t, "note": note}
+    formation_3t = f"{axis} - {''.join(map(str, second_list))} - {''.join(map(str, third_list))}"
+    return {
+        "pattern": pattern,
+        "formation_3t": formation_3t,
+        "note": note,
+    }
 
 
 def update_feedback_from_result(
@@ -156,7 +206,7 @@ def update_feedback_from_result(
         player_key = (
             str(boat.get("player", ""))
             .replace(" ", "")
-            .replace("\u3000", "")
+            .replace(" ", "")
         )
         if not player_key:
             continue
