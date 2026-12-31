@@ -73,49 +73,76 @@ def parse_motor_lines(venue: str, text: str) -> dict[tuple[str, int], dict]:
     return parsed
 
 
+def _clean_player_name(raw: str) -> str:
+    name = re.sub(r"[A-Z]\d|F\d|L\d", "", raw)
+    name = re.sub(r"\s+", "", name).strip()
+    return name
+
+
 def parse_entry_lines(text: str) -> list[dict]:
-    """例: '1 山田太郎 12' や '3, 佐藤花子, 8' を抽出"""
+    """
+    以下をまとめて抽出する:
+    - 整形済み6行: '1 寺田千恵 14' / '3, 樋口由加里, 15'
+    - 公式HP出走表ページのコピペ（タブ/空白/改行混在）
+    - 任意オプションの展示タイム（末尾に 6.72 のような値があれば ex_time に入れる）
+    """
     entries: list[dict] = []
     seen_wakus: set[int] = set()
 
-    for line in text.splitlines():
-        cleaned = re.sub(r"\u3000", " ", line).strip()
-        if not cleaned:
-            continue
+    normalized = re.sub(r"\u3000", " ", text)
+    lines = [ln.strip() for ln in normalized.splitlines() if ln.strip()]
 
-        # パターン1: 枠 選手名 モーターNo
+    # 1) 1行完結パターン（整形6行・CSV風・簡易行）
+    for line in lines:
         m = re.match(
-            r"^\s*([1-6])(?:号艇)?[\s,、/]+([^\s,、/]+)[\s,、/]+(\d{1,3})(?:\b|\s|$)",
-            cleaned,
+            r"^\s*([1-6])(?:号艇)?[\s,、/]+([^\s,、/0-9]{1,12})[\s,、/]+(\d{1,3})(?:[\s,、/]+(6\.\d{2}|7\.\d{2}))?\s*$",
+            line,
         )
         if m:
             waku = int(m.group(1))
             if waku in seen_wakus:
                 continue
             seen_wakus.add(waku)
-            entries.append({
+            item = {
                 "waku": waku,
-                "player": m.group(2).strip(),
+                "player": _clean_player_name(m.group(2)),
                 "motor_no": int(m.group(3)),
-            })
+            }
+            if m.group(4):
+                item["ex_time"] = float(m.group(4))
+            entries.append(item)
+
+    if len(entries) >= 6:
+        entries.sort(key=lambda x: x["waku"])
+        return entries
+
+    # 2) 公式HPコピペ向け：枠番行または先頭数字を起点にブロック走査
+    for idx, line in enumerate(lines):
+        m_waku = re.match(r"^([1-6])(?:\s|$)", line)
+        if not m_waku:
+            continue
+        waku = int(m_waku.group(1))
+        if waku in seen_wakus:
             continue
 
-        # パターン2: PDF抽出等で「枠 登番 選手名 ... モーターNo」のように並ぶケースの補助
-        m2 = re.search(
-            r"\b([1-6])\b[^\d]{1,25}?([^\s\d]{2,10})\s+.*?(\d{1,3})\s*(?:%|代|\s|$)",
-            cleaned,
+        window = " ".join(lines[idx : idx + 6])
+        # 登番(4桁) + 選手名 + モーター番号(1〜3桁) + 2連率(%) の並びを探す
+        m_hp = re.search(
+            r"\b\d{4}\b\s*([^\d\n]{2,14}?)\s+(?:A1|A2|B1|B2)?[\s\d./-]*?(\d{1,3})\s+\d{1,2}\.\d{1,2}",
+            window,
         )
-        if m2:
-            waku = int(m2.group(1))
-            if waku in seen_wakus:
-                continue
-            seen_wakus.add(waku)
-            entries.append({
-                "waku": waku,
-                "player": m2.group(2).strip(),
-                "motor_no": int(m2.group(3)),
-            })
+        if m_hp:
+            player = _clean_player_name(m_hp.group(1))
+            motor_no = int(m_hp.group(2))
+            if player and 1 <= motor_no <= 150:
+                seen_wakus.add(waku)
+                item = {"waku": waku, "player": player, "motor_no": motor_no}
+                m_ex = re.search(r"\b(6\.\d{2}|7\.\d{2})\b", window)
+                if m_ex:
+                    item["ex_time"] = float(m_ex.group(1))
+                entries.append(item)
 
+    entries.sort(key=lambda x: x["waku"])
     return entries
 
 
