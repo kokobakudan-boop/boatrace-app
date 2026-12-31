@@ -1,10 +1,3 @@
-了解。`⏱ 直前情報（展示）` タブに **③ 水面気象情報（風向・風速・気温・水温・波高）の別枠コピペ欄** を追加して、予想タブの右側に画像みたいな **「水面気象情報」カード**（矢印で風向き表示＋気温・天候・風速・水温・波高・スタンド）が出るようにしたよ。
-
-コピペは `気温 2.0℃` `曇り` `風速 2m` `水温 7.0℃` `波高 1cm` みたいなテキストをそのまま貼れば拾えるし、矢印の向き（`↑` `↗` `→` `↘` `↓` `↙` `←` `↖` や「向かい」「追い」「左横」「右横」など）も自動判定する。
-
-※以前の方針どおり、ミス防止のために **`app.py` 全文**で出すね（`logic.py` と `motor_master.py` はそのままでOK）。
-
-```python
 import json
 import re
 import pandas as pd
@@ -711,5 +704,3 @@ with tab_memo:
     with c_r:
         st.markdown("##### ⚙️ モーターメモ")
         st.dataframe(pd.DataFrame([{"キー": k, "メモ": v} for k, v in sorted(motor_memos.items())]), hide_index=True, use_container_width=True)
-
-```
