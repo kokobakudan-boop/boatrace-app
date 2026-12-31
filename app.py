@@ -7,7 +7,6 @@ from logic import (
     parse_series_avg,
     suggest_formations,
     suggest_scenario,
-    update_feedback_from_result,
 )
 from motor_master import (
     extract_text_from_pdf,
@@ -132,25 +131,29 @@ st.markdown(
         font-weight: 800;
         margin-left: 6px;
     }
-    .kb-fb-plus {
+    .kb-memo-player {
         display: inline-block;
-        background: #DCFCE7;
-        color: #166534;
+        background: #FEF9C3;
+        color: #854D0E;
+        border: 1px solid #FDE047;
         border-radius: 6px;
-        padding: 1px 6px;
+        padding: 1px 7px;
         font-size: 11px;
         font-weight: 700;
-        margin-left: 4px;
+        margin-right: 5px;
+        margin-top: 4px;
     }
-    .kb-fb-minus {
+    .kb-memo-motor {
         display: inline-block;
-        background: #FFEDD5;
-        color: #9A3412;
+        background: #E0E7FF;
+        color: #3730A3;
+        border: 1px solid #A5B4FC;
         border-radius: 6px;
-        padding: 1px 6px;
+        padding: 1px 7px;
         font-size: 11px;
         font-weight: 700;
-        margin-left: 4px;
+        margin-right: 5px;
+        margin-top: 4px;
     }
     .kb-rank-row {
         background: #FFFFFF;
@@ -225,6 +228,10 @@ st.markdown(
 )
 
 
+def norm_player_key(name: str) -> str:
+    return str(name).replace(" ", "").replace(" ", "").strip()
+
+
 def apply_parsed_entries(parsed, target_venue, target_race, master, session_motors):
     for item in parsed:
         w = item["waku"]
@@ -261,8 +268,8 @@ st.markdown(
     """
     <div class="kb-hero">
         <div class="kb-hero-tag">BOATRACE DAILY NOTE · ALL 24 VENUES</div>
-        <div class="kb-hero-title">艇メモ（予想＆直前分析ノート）</div>
-        <div class="kb-hero-desc">出走表・F持ち・展示直前情報・過去の結果学習までタブで切り替え</div>
+        <div class="kb-hero-title">艇メモ（予想＆備考メモノート）</div>
+        <div class="kb-hero-desc">選手・モーターごとの備考メモは次回出走時も自動表示</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -286,8 +293,10 @@ with st.container(border=True):
 base_master = load_motors_csv("data/motors.csv")
 session_master = st.session_state.setdefault("session_motors", {})
 merged_master = {**base_master, **session_master}
-feedback_map = st.session_state.setdefault("player_feedback", {})
-history_list = st.session_state.setdefault("result_history", [])
+
+# 永続的に引き継ぐ備考メモ辞書
+player_memos: dict[str, str] = st.session_state.setdefault("player_memos", {})
+motor_memos: dict[str, str] = st.session_state.setdefault("motor_memos", {})  # key: "場_モーターNo"
 
 # 初期値セット
 for waku, dp, dm, ds, dex, dtil, dw, dn, dsr, dreg, dfl, dst in DEFAULTS:
@@ -308,11 +317,11 @@ for waku, dp, dm, ds, dex, dtil, dw, dn, dsr, dreg, dfl, dst in DEFAULTS:
     st.session_state.setdefault(f"st_{venue}_{race_no}_{waku}", dst)
 
 # タブ構成
-tab_pred, tab_entry, tab_choku, tab_learn = st.tabs([
+tab_pred, tab_entry, tab_choku, tab_memo = st.tabs([
     "🏆 予想・買い目",
     "📋 出走・取込",
     "⏱ 直前情報（展示）",
-    "🧠 結果記録・学習",
+    "📝 備考メモ管理",
 ])
 
 # --- タブ2: 出走・取込 ---
@@ -359,13 +368,18 @@ with tab_entry:
             st.rerun()
 
     st.divider()
-    st.markdown("#### 各艇の個別編集（F/L・平均ST含む）")
+    st.markdown("#### 各艇の個別編集（選手メモ・モーターメモもここで直接記入）")
     for waku in range(1, 7):
+        p_name = st.session_state[f"player_{venue}_{race_no}_{waku}"]
+        m_no = st.session_state[f"motor_{venue}_{race_no}_{waku}"]
+        p_key = norm_player_key(p_name)
+        m_key = f"{venue}_{m_no}"
         fl_now = st.session_state[f"fl_{venue}_{race_no}_{waku}"]
         f_cnt = parse_flying_count(fl_now)
         f_mark = f" ⚠️F{f_cnt}" if f_cnt > 0 else ""
+
         with st.expander(
-            f"{waku}号艇：{st.session_state[f'player_{venue}_{race_no}_{waku}']}（{st.session_state[f'reg_{venue}_{race_no}_{waku}']}）{f_mark}",
+            f"{waku}号艇：{p_name}（{st.session_state[f'reg_{venue}_{race_no}_{waku}']} / 機{m_no}）{f_mark}",
             expanded=(waku <= 2),
         ):
             c1, c2, c3, c4 = st.columns([2, 1.1, 1.2, 1.4])
@@ -379,6 +393,29 @@ with tab_entry:
             c6.number_input("平均ST", 0.01, 0.50, step=0.01, format="%.2f", key=f"st_{venue}_{race_no}_{waku}")
             c7.number_input("全国勝率", 1.00, 10.00, step=0.01, format="%.2f", key=f"nat_{venue}_{race_no}_{waku}")
             c8.text_input("今節成績", key=f"series_{venue}_{race_no}_{waku}")
+
+            mc1, mc2 = st.columns(2)
+            new_pm = mc1.text_input(
+                f"選手メモ（{p_name}）",
+                value=player_memos.get(p_key, ""),
+                placeholder="例：ST早い、3コースまくり差し得意",
+                key=f"pm_in_{venue}_{race_no}_{waku}_{p_key}",
+            )
+            new_mm = mc2.text_input(
+                f"モーターメモ（{venue} 機{m_no}）",
+                value=motor_memos.get(m_key, ""),
+                placeholder="例：伸び◎、出足弱め",
+                key=f"mm_in_{venue}_{race_no}_{waku}_{m_key}",
+            )
+            if p_key:
+                if new_pm.strip():
+                    player_memos[p_key] = new_pm.strip()
+                elif p_key in player_memos and new_pm == "":
+                    del player_memos[p_key]
+            if new_mm.strip():
+                motor_memos[m_key] = new_mm.strip()
+            elif m_key in motor_memos and new_mm == "":
+                del motor_memos[m_key]
 
 # --- タブ3: 直前情報（展示） ---
 with tab_choku:
@@ -394,9 +431,8 @@ with tab_choku:
             for item in parsed_cz:
                 target_w = item.get("waku")
                 if target_w is None:
-                    # 選手名で一致する枠を探す
                     for w in range(1, 7):
-                        cur = st.session_state[f"player_{venue}_{race_no}_{w}"].replace(" ", "")
+                        cur = norm_player_key(st.session_state[f"player_{venue}_{race_no}_{w}"])
                         if cur and item["player"] and cur == item["player"]:
                             target_w = w
                             break
@@ -419,11 +455,14 @@ with tab_choku:
 # 現在の全艇データ収集
 boats = []
 for waku in range(1, 7):
+    p_name = st.session_state[f"player_{venue}_{race_no}_{waku}"]
     m_no = st.session_state[f"motor_{venue}_{race_no}_{waku}"]
     info = merged_master.get((venue, m_no))
+    p_key = norm_player_key(p_name)
+    m_key = f"{venue}_{m_no}"
     boats.append({
         "waku": waku,
-        "player": st.session_state[f"player_{venue}_{race_no}_{waku}"],
+        "player": p_name,
         "motor_no": m_no,
         "motor_rank": st.session_state[f"rank_{venue}_{race_no}_{waku}"],
         "style": st.session_state[f"style_{venue}_{race_no}_{waku}"],
@@ -436,13 +475,14 @@ for waku in range(1, 7):
         "fl_text": st.session_state[f"fl_{venue}_{race_no}_{waku}"],
         "avg_st": st.session_state[f"st_{venue}_{race_no}_{waku}"],
         "motor_rate2": info.get("rate2") if info else None,
+        "player_memo": player_memos.get(p_key, ""),
+        "motor_memo": motor_memos.get(m_key, ""),
     })
 
 ranked = calc_scores(
     boats,
     bio_enabled=bio_enabled,
     f_penalty_enabled=f_penalty_enabled,
-    feedback_map=feedback_map,
 )
 race_label, race_reason = judge_race_type(ranked, diff_threshold=diff_threshold)
 scenario = suggest_scenario(ranked)
@@ -450,25 +490,23 @@ formations = suggest_formations(ranked)
 
 # --- タブ1: 予想・買い目 ---
 with tab_pred:
-    left_col, right_col = st.columns([1.05, 1.15], gap="large")
+    left_col, right_col = st.columns([1.08, 1.12], gap="large")
 
     with left_col:
-        st.markdown(f"#### 📋 {venue} {race_no} 出走一覧")
+        st.markdown(f"#### 📋 {venue} {race_no} 出走一覧（備考メモ付き）")
         rows = []
         for b in sorted(boats, key=lambda x: x["waku"]):
             f_cnt = parse_flying_count(b["fl_text"])
             fl_disp = f"⚠{b['fl_text']}" if f_cnt > 0 else b["fl_text"]
-            avg_fin = parse_series_avg(b["series_results"])
             rows.append({
                 "枠": b["waku"],
                 "選手": b["player"],
-                "F/L": fl_disp,
-                "ST": f"{b['avg_st']:.2f}",
-                "展示": f"{b['ex_time']:.2f}",
-                "ﾁﾙﾄ": f"{b['tilt']:+.1f}",
-                "全国": f"{b['nat_rate']:.2f}",
+                "選手メモ": b["player_memo"],
                 "機": b["motor_no"],
-                "平均": f"{avg_fin:.2f}" if avg_fin is not None else "-",
+                "機メモ": b["motor_memo"],
+                "F/L": fl_disp,
+                "展示": f"{b['ex_time']:.2f}",
+                "全国": f"{b['nat_rate']:.2f}",
             })
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
@@ -502,11 +540,8 @@ with tab_pred:
             fg = "#0F172A" if b["waku"] in (1, 5) else "#FFFFFF"
             pct = max(8, min(100, int((b["score"] / max_score) * 100)))
             f_html = f"<span class='kb-f-alert'>⚠ F{b['f_count']}持ち</span>" if b["f_count"] > 0 else ""
-            fb_html = ""
-            if b["fb_score"] > 0:
-                fb_html = f"<span class='kb-fb-plus'>学習+{b['fb_score']:.1f}</span>"
-            elif b["fb_score"] < 0:
-                fb_html = f"<span class='kb-fb-minus'>学習{b['fb_score']:.1f}</span>"
+            pm_html = f"<span class='kb-memo-player'>選手:{b['player_memo']}</span>" if b["player_memo"] else ""
+            mm_html = f"<span class='kb-memo-motor'>機{b['motor_no']}:{b['motor_memo']}</span>" if b["motor_memo"] else ""
 
             st.markdown(
                 f"<div class='kb-rank-row'>"
@@ -515,13 +550,14 @@ with tab_pred:
                 f"<div>"
                 f"<div style='font-size:15px;font-weight:800;color:#0F172A;'>{mark} {b['player']}"
                 f"<span style='font-size:12px;color:#64748B;font-weight:600;'>（{b['reg_class']}）</span>"
-                f"{f_html}{fb_html}</div>"
+                f"{f_html}</div>"
                 f"<div>"
                 f"<span class='kb-chip'>{b['fl_text']} / ST{b['avg_st']:.2f}</span>"
                 f"<span class='kb-chip'>展示:{b['ex_time']:.2f} ({b['diff_time']:+.2f})</span>"
                 f"<span class='kb-chip'>ﾁﾙﾄ:{b['tilt']:+.1f}</span>"
                 f"<span class='kb-chip'>機{b['motor_no']}・{b['motor_rank']}</span>"
                 f"</div>"
+                f"<div>{pm_html}{mm_html}</div>"
                 f"</div>"
                 f"</div>"
                 f"<div>"
@@ -532,53 +568,57 @@ with tab_pred:
                 unsafe_allow_html=True,
             )
 
-# --- タブ4: 結果記録・学習 ---
-with tab_learn:
-    st.markdown("#### 実際の着順を記録して、次の同じ選手の予想スコアに自動反映")
-    st.caption("予想より上振れした選手は＋補正、下振れした選手は−補正が蓄積されます（最大±15pt）。")
+# --- タブ4: 備考メモ管理 ---
+with tab_memo:
+    st.markdown("#### 登録済みの選手メモ・モーターメモ（全レース共通で自動表示）")
+    mc_left, mc_right = st.columns(2)
 
-    res_cols = st.columns(3)
-    r1 = res_cols[0].selectbox("1着（艇番）", [1, 2, 3, 4, 5, 6], index=0, key=f"r1_{venue}_{race_no}")
-    r2 = res_cols[1].selectbox("2着（艇番）", [1, 2, 3, 4, 5, 6], index=1, key=f"r2_{venue}_{race_no}")
-    r3 = res_cols[2].selectbox("3着（艇番）", [1, 2, 3, 4, 5, 6], index=2, key=f"r3_{venue}_{race_no}")
-
-    if st.button("この結果を記録して学習を更新", type="primary", key=f"save_res_{venue}_{race_no}"):
-        if len({r1, r2, r3}) < 3:
-            st.warning("1着・2着・3着はすべて異なる艇番を選んでください。")
+    with mc_left:
+        st.markdown("##### 👤 選手メモ")
+        if player_memos:
+            p_df = pd.DataFrame([{"選手": k, "メモ": v} for k, v in sorted(player_memos.items())])
+            st.dataframe(p_df, hide_index=True, use_container_width=True)
         else:
-            rest = [w for w in [1, 2, 3, 4, 5, 6] if w not in (r1, r2, r3)]
-            new_fb = update_feedback_from_result(ranked, [r1, r2, r3] + rest, feedback_map, step=2.0)
-            st.session_state["player_feedback"] = new_fb
-            history_list.append({
-                "場": venue,
-                "R": race_no,
-                "結果": f"{r1}-{r2}-{r3}",
-                "予想1位": ranked[0]["waku"],
-                "的中": "◎" if ranked[0]["waku"] == r1 else "×",
-            })
-            st.success(f"{venue} {race_no} の結果（{r1}-{r2}-{r3}）を学習しました。")
-            st.rerun()
+            st.caption("まだ選手メモはありません。「出走・取込」タブの各艇欄から入力できます。")
 
-    if feedback_map:
-        st.markdown("##### 現在の選手別 学習補正値")
-        fb_df = pd.DataFrame(
-            [{"選手": k, "補正(pt)": v} for k, v in sorted(feedback_map.items(), key=lambda x: x[1], reverse=True)]
-        )
-        st.dataframe(fb_df, hide_index=True, use_container_width=True)
+    with mc_right:
+        st.markdown("##### ⚙️ モーターメモ（場×機No）")
+        if motor_memos:
+            m_df = pd.DataFrame(
+                [
+                    {"場": k.split("_", 1)[0], "機No": k.split("_", 1)[1], "メモ": v}
+                    for k, v in sorted(motor_memos.items())
+                ]
+            )
+            st.dataframe(m_df, hide_index=True, use_container_width=True)
+        else:
+            st.caption("まだモーターメモはありません。「出走・取込」タブの各艇欄から入力できます。")
+
+    st.divider()
+    st.markdown("##### 💾 メモのバックアップ（CSV保存・復元）")
+    all_rows = [{"種別": "選手", "キー": k, "メモ": v} for k, v in player_memos.items()]
+    all_rows += [{"種別": "モーター", "キー": k, "メモ": v} for k, v in motor_memos.items()]
+    if all_rows:
+        export_df = pd.DataFrame(all_rows)
         st.download_button(
-            "学習データ(CSV)を保存",
-            data=fb_df.to_csv(index=False).encode("utf-8-sig"),
-            file_name="player_feedback.csv",
+            "備考メモ(CSV)を保存",
+            data=export_df.to_csv(index=False).encode("utf-8-sig"),
+            file_name="boatrace_memos.csv",
             mime="text/csv",
         )
 
-    up_fb = st.file_uploader("保存した学習データ(CSV)を読み込む", type=["csv"], key="up_fb_csv")
-    if up_fb is not None:
-        loaded = pd.read_csv(up_fb)
-        if {"選手", "補正(pt)"}.issubset(loaded.columns):
-            st.session_state["player_feedback"] = dict(zip(loaded["選手"], loaded["補正(pt)"]))
-            st.success("学習データを読み込みました。")
-
-    if history_list:
-        st.markdown("##### 記録したレース履歴")
-        st.dataframe(pd.DataFrame(history_list), hide_index=True, use_container_width=True)
+    up_memo = st.file_uploader("保存した備考メモ(CSV)を読み込む", type=["csv"], key="up_memo_csv")
+    if up_memo is not None:
+        loaded = pd.read_csv(up_memo)
+        if {"種別", "キー", "メモ"}.issubset(loaded.columns):
+            for _, row in loaded.iterrows():
+                kind = str(row["種別"]).strip()
+                key = str(row["キー"]).strip()
+                memo_txt = str(row["メモ"]).strip()
+                if not key or not memo_txt or memo_txt == "nan":
+                    continue
+                if kind == "選手":
+                    player_memos[key] = memo_txt
+                elif kind == "モーター":
+                    motor_memos[key] = memo_txt
+            st.success("備考メモを読み込みました。")
