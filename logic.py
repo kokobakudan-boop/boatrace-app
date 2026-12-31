@@ -145,10 +145,7 @@ def update_feedback_from_result(
     current_feedback: dict[str, float],
     step: float = 2.0,
 ) -> dict[str, float]:
-    """
-    予想順位と実際の着順のズレから、選手ごとの補正スコアを更新する。
-    予想より良かった選手は＋補正、悪かった選手は−補正。
-    """
+    """予想順位と実際の着順のズレから、選手ごとの補正スコアを更新する。"""
     pred_rank_map = {b["waku"]: idx + 1 for idx, b in enumerate(ranked)}
     updated = dict(current_feedback)
 
@@ -156,14 +153,16 @@ def update_feedback_from_result(
         boat = next((b for b in ranked if b["waku"] == waku), None)
         if not boat:
             continue
-        player_key = str(boat.get("player", "")).replace(" ", "").replace(" ", "")
+        player_key = (
+            str(boat.get("player", ""))
+            .replace(" ", "")
+            .replace("\u3000", "")
+        )
         if not player_key:
             continue
         pred_pos = pred_rank_map.get(waku, actual_pos)
         delta = (pred_pos - actual_pos) * step
-       updated[player_key] = round(
-            max(-15.0, min(15.0, updated.get(player_key, 0.0) + delta)),
-            1,
-        )
+        val = updated.get(player_key, 0.0) + delta
+        updated[player_key] = round(max(-15.0, min(15.0, val)), 1)
 
     return updated
