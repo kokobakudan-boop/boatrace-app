@@ -38,9 +38,10 @@ def suggest_scenario(ranked: list[dict]) -> str:
         return f"{top['waku']}号艇の差し本線：相手は展示上位とモーター上位"
     if top["style"] == "まくり":
         return f"{top['waku']}号艇のまくり注意（バイオ補正で過信禁物）"
-    return f"{top['waku']}号艇中心：モーター上位・展示差を重視してヒモ選び"
-    def suggest_formations(ranked: list[dict]) -> dict:  　　　　　　　　　　　
-        """順位・決まり手・モーターランクから、3連単フォーメーション案を作る"""
+return f"{top['waku']}号艇中心：モーター上位・展示差を重視してヒモ選び"
+def suggest_formations(ranked: list[dict]) -> dict:
+    """順位・決まり手・モーターランクから、3連単フォーメーション案を作る"""
+
     top = ranked[0]
     second = ranked[1]
     third = ranked[2]
