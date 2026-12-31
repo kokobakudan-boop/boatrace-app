@@ -1,6 +1,7 @@
 import csv
 import io
 import re
+import unicodedata
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -54,12 +55,11 @@ def infer_motor_rank(
 
 
 def parse_motor_lines(venue: str, text: str) -> dict[tuple[str, int], dict]:
-    """例: '8 48.5 伸び◎' や '12, 42.1, 出足○' を抽出"""
     parsed: dict[tuple[str, int], dict] = {}
     for line in text.splitlines():
         m = re.match(
             r"^\s*(\d{1,3})[\s,、/]+(\d{1,2}(?:\.\d+)?)(?:[\s,、/]+(.*))?$",
-            line.strip(),
+            unicodedata.normalize("NFKC", line).strip(),
         )
         if not m:
             continue
@@ -74,27 +74,99 @@ def parse_motor_lines(venue: str, text: str) -> dict[tuple[str, int], dict]:
 
 
 def _clean_player_name(raw: str) -> str:
-    name = re.sub(r"[A-Z]\d|F\d|L\d", "", raw)
+    name = unicodedata.normalize("NFKC", raw)
+    name = re.sub(r"[A-Z]\d|F\d|L\d", "", name)
     name = re.sub(r"\s+", "", name).strip()
     return name
 
 
-def parse_entry_lines(text: str) -> list[dict]:
-    """
-    以下の形式を抽出する:
-    - 簡易3項目: '1 中澤和志 31'
-    - 拡張6項目: '1 中澤和志 31 6.77 16.67 1-1-1-1-3-1-4-1'
-      （枠 選手名 モーターNo 全国勝率 モーター2連率 今節成績）
-    - 公式HPコピペ（複数行ブロック）
-    """
+def _extract_finish_series(lines: list[str], start_idx: int, end_idx: int) -> str:
+    """ブロック内の着順行（1-6がタブ区切りで並ぶ行）を抽出する"""
+    for k in range(start_idx, end_idx):
+        cells = [c.strip() for c in lines[k].split("\t")]
+        non_empty = [c for c in cells if c != ""]
+        if len(non_empty) >= 3 and all(re.fullmatch(r"[1-6]", c) for c in non_empty):
+            return "-".join(non_empty)
+    return ""
+
+
+def _parse_tabbed_boatrace_hp(lines: list[str]) -> list[dict]:
+    """公式HPの出走表コピペ（1〜6枠のタブ区切りブロック）を抽出する"""
     entries: list[dict] = []
     seen_wakus: set[int] = set()
 
-    normalized = re.sub(r"\u3000", " ", text)
-    lines = [ln.strip() for ln in normalized.splitlines() if ln.strip()]
+    waku_indices: list[tuple[int, int]] = []
+    for idx, line in enumerate(lines):
+        if re.fullmatch(r"[1-6]", line.strip()):
+            w = int(line.strip())
+            if w not in seen_wakus and idx + 2 < len(lines):
+                # 次の数行に 登録番号/級別 がある行だけ枠番として採用
+                if any(re.search(r"\b\d{4}\s*/\s*[AB][12]\b", lines[k]) for k in range(idx + 1, min(idx + 5, len(lines)))):
+                    seen_wakus.add(w)
+                    waku_indices.append((idx, w))
+
+    for pos, (start_idx, waku) in enumerate(waku_indices):
+        end_idx = waku_indices[pos + 1][0] if pos + 1 < len(waku_indices) else len(lines)
+        block_lines = lines[start_idx:end_idx]
+
+        reg_line_idx = next(
+            (k for k, ln in enumerate(block_lines) if re.search(r"\b\d{4}\s*/\s*[AB][12]\b", ln)),
+            None,
+        )
+        if reg_line_idx is None or reg_line_idx + 1 >= len(block_lines):
+            continue
+
+        reg_match = re.search(r"\b(\d{4}\s*/\s*[AB][12])\b", block_lines[reg_line_idx])
+        reg_class = reg_match.group(1).replace(" ", "") if reg_match else ""
+        player = _clean_player_name(block_lines[reg_line_idx + 1])
+        if not player:
+            continue
+
+        block_text = "\t".join(block_lines)
+
+        fl_match = re.search(r"\b(F\d+)\b.*?\b(L\d+)\b", block_text)
+        fl_text = f"{fl_match.group(1)}/{fl_match.group(2)}" if fl_match else ""
+
+        m_stats = re.search(
+            r"F\d+\s*\t+\s*L\d+\s*\t+\s*([0-9.]+)\s*\t+"
+            r"([0-9.]+)\s*\t+[0-9.]+\s*\t+[0-9.]+\s*\t+"
+            r"[0-9.]+\s*\t+[0-9.]+\s*\t+[0-9.]+\s*\t+"
+            r"(\d{1,3})\s*\t+([0-9.]+)",
+            block_text,
+        )
+
+        series_results = _extract_finish_series(block_lines, reg_line_idx + 2, len(block_lines))
+
+        item: dict = {
+            "waku": waku,
+            "player": player,
+            "motor_no": int(m_stats.group(3)) if m_stats else 1,
+            "reg_class": reg_class,
+            "fl_text": fl_text,
+            "avg_st": _to_float(m_stats.group(1)) if m_stats else None,
+            "nat_rate": _to_float(m_stats.group(2)) if m_stats else None,
+            "motor_rate2": _to_float(m_stats.group(4)) if m_stats else None,
+            "series_results": series_results,
+        }
+        entries.append(item)
+
+    entries.sort(key=lambda x: x["waku"])
+    return entries
+
+
+def parse_entry_lines(text: str) -> list[dict]:
+    normalized = unicodedata.normalize("NFKC", text)
+    lines = [ln.strip(" \r") for ln in normalized.splitlines() if ln.strip()]
+
+    hp_entries = _parse_tabbed_boatrace_hp(lines)
+    if len(hp_entries) >= 4:
+        return hp_entries
+
+    entries: list[dict] = []
+    seen_wakus: set[int] = set()
 
     for line in lines:
-        parts = [p for p in re.split(r"[\s,、]+", line) if p]
+        parts = [p for p in re.split(r"[\s,、]+", line.strip()) if p]
         if len(parts) >= 3 and re.fullmatch(r"[1-6](?:号艇)?", parts[0]):
             waku = int(parts[0][0])
             motor_token = parts[2]
@@ -120,36 +192,6 @@ def parse_entry_lines(text: str) -> list[dict]:
             seen_wakus.add(waku)
             entries.append(item)
 
-    if len(entries) >= 6:
-        entries.sort(key=lambda x: x["waku"])
-        return entries
-
-    # 公式HPコピペ向け：ブロック走査
-    for idx, line in enumerate(lines):
-        m_waku = re.match(r"^([1-6])(?:\s|$)", line)
-        if not m_waku:
-            continue
-        waku = int(m_waku.group(1))
-        if waku in seen_wakus:
-            continue
-
-        window = " ".join(lines[idx : idx + 6])
-        m_hp = re.search(
-            r"\b\d{4}\b\s*([^\d\n]{2,14}?)\s+(?:A1|A2|B1|B2)?[\s\d./-]*?(\d{1,3})\s+(\d{1,2}\.\d{1,2})",
-            window,
-        )
-        if m_hp:
-            player = _clean_player_name(m_hp.group(1))
-            motor_no = int(m_hp.group(2))
-            if player and 1 <= motor_no <= 150:
-                seen_wakus.add(waku)
-                entries.append({
-                    "waku": waku,
-                    "player": player,
-                    "motor_no": motor_no,
-                    "motor_rate2": float(m_hp.group(3)),
-                })
-
     entries.sort(key=lambda x: x["waku"])
     return entries
 
@@ -167,7 +209,7 @@ def extract_text_from_pdf(file_bytes: bytes) -> str:
 def _to_float(val: str | None) -> float | None:
     if val is None:
         return None
-    s = val.strip().replace("%", "")
+    s = unicodedata.normalize("NFKC", val).strip().replace("%", "")
     if not s:
         return None
     try:
