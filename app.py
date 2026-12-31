@@ -1244,4 +1244,3 @@ with tab_links:
             f"</div>",
             unsafe_allow_html=True,
         )
-        )
