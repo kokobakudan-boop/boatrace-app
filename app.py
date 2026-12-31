@@ -1082,32 +1082,50 @@ with tab_memo:
 
 # --- タブ5: 公式リンク（24場・モーター前検・直前情報） ---
 with tab_links:
+   from datetime import datetime, timedelta, timezone
+
+# --- タブ5: 公式リンク（出走表/直前情報は公式固定・前検はトップ+検索） ---
+with tab_links:
+    JST = timezone(timedelta(hours=9))
+    today_hd = datetime.now(JST).strftime("%Y%m%d")
+
     cur_info = VENUE_LINKS[venue]
     cur_code = cur_info["code"]
     r_num = int(race_no.replace("R", ""))
-    official_before = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r_num}&jcd={cur_code}"
-    official_list = f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={r_num}&jcd={cur_code}"
 
-    st.markdown(f"#### 🚤 選択中の開催場：{cur_code} {venue}（{race_no}）")
+    # BOAT RACE公式（日付・場コード・R付き）
+    official_list = f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={r_num}&jcd={cur_code}&hd={today_hd}"
+    official_before = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r_num}&jcd={cur_code}&hd={today_hd}"
+    official_index = "https://www.boatrace.jp/owpc/pc/race/index"
+
+    # 2番案：各場公式トップ ＋ 前検・モーター一発検索
+    search_motor = f"https://www.google.com/search?q={venue}+モーター+前検タイム"
+
+    st.markdown(f"#### 🚤 選択中の開催場：{cur_code} {venue}（{race_no} / {today_hd}）")
     b1, b2, b3, b4 = st.columns(4)
-    b1.link_button("🔧 モーター・前検タイム", cur_info["motor"], use_container_width=True, type="primary")
-    b2.link_button("⏱ 公式 直前情報", official_before, use_container_width=True)
-    b3.link_button("📋 公式 出走表", official_list, use_container_width=True)
+    b1.link_button("📋 公式 出走表", official_list, use_container_width=True, type="primary")
+    b2.link_button("⏱ 公式 直前情報", official_before, use_container_width=True, type="primary")
+    b3.link_button("🔍 前検・モーター検索", search_motor, use_container_width=True)
     b4.link_button("🏠 場 公式HPトップ", cur_info["top"], use_container_width=True)
 
+    st.caption("※非開催日や展示前で『不正なURL』が出た場合は、下の『本日の開催一覧』から開いてください。")
+    st.link_button("📅 BOAT RACE公式 本日の開催一覧", official_index, use_container_width=False)
+
     st.divider()
-    st.markdown("#### 🗺 全24場 公式HP・モーター前検リンク一覧")
-    st.caption("※一部の場は独自リニューアル等で『モーター・前検』URLが別階層の場合があります。その場合は『公式HP』または『直前』から開いてください。")
+    st.markdown("#### 🗺 全24場 公式リンク一覧")
     for v_name in VENUES_24:
         info = VENUE_LINKS[v_name]
         jcd = info["code"]
-        b_url = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=1&jcd={jcd}"
+        l_url = f"https://www.boatrace.jp/owpc/pc/race/racelist?rno=1&jcd={jcd}&hd={today_hd}"
+        b_url = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=1&jcd={jcd}&hd={today_hd}"
+        s_url = f"https://www.google.com/search?q={v_name}+モーター+前検タイム"
         st.markdown(
             f"<div class='link-card'>"
             f"<div class='link-title'>{jcd} {v_name}</div>"
             f"<div>"
-            f"<a class='link-btn link-motor' href='{info['motor']}' target='_blank' rel='noopener noreferrer'>モーター・前検</a>"
-            f"<a class='link-btn link-choku' href='{b_url}' target='_blank' rel='noopener noreferrer'>公式 直前情報</a>"
+            f"<a class='link-btn link-choku' href='{l_url}' target='_blank' rel='noopener noreferrer'>出走表</a>"
+            f"<a class='link-btn link-choku' href='{b_url}' target='_blank' rel='noopener noreferrer'>直前情報</a>"
+            f"<a class='link-btn link-motor' href='{s_url}' target='_blank' rel='noopener noreferrer'>前検検索</a>"
             f"<a class='link-btn link-top' href='{info['top']}' target='_blank' rel='noopener noreferrer'>公式HP</a>"
             f"</div>"
             f"</div>",
