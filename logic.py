@@ -1,56 +1,74 @@
+from __future__ import annotations
+
 import re
+from venue_stats_2026 import apply_venue_stats_bias
 
-BIO_BONUS = {
-    "逃げ": 1.00,
-    "差し": 1.02,
-    "まくり差し": 1.03,
-    "まくり": 0.95,
+VENUE_BASE_NIGE = {
+    "大村": 0.63,
+    "徳山": 0.61,
+    "下関": 0.59,
+    "芦屋": 0.59,
+    "住之江": 0.58,
+    "尼崎": 0.57,
+    "若松": 0.57,
+    "唐津": 0.56,
+    "児島": 0.55,
+    "丸亀": 0.55,
+    "福岡": 0.54,
+    "蒲郡": 0.54,
+    "多摩川": 0.54,
+    "浜名湖": 0.53,
+    "津": 0.53,
+    "宮島": 0.53,
+    "桐生": 0.52,
+    "びわこ": 0.52,
+    "三国": 0.51,
+    "鳴門": 0.50,
+    "常滑": 0.50,
+    "平和島": 0.48,
+    "戸田": 0.47,
+    "江戸川": 0.45,
 }
 
-MOTOR_SCORE = {
-    "上位": 50,
-    "中堅": 30,
-    "下位": 10,
+RANK_BONUS = {
+    "上位": 7.5,
+    "中堅": 0.0,
+    "下位": -7.0,
 }
 
-VENUE_IN_BONUS = {
-    "大村": 10.0,
-    "徳山": 8.0,
-    "芦屋": 5.0,
-    "下関": 5.0,
-    "戸田": -7.0,
-    "江戸川": -7.0,
-    "平和島": -5.0,
+STYLE_BONUS = {
+    "逃げ": 3.0,
+    "差し": 1.5,
+    "まくり差し": 2.0,
+    "まくり": 2.5,
 }
 
 
 def parse_flying_count(fl_text: str) -> int:
     if not fl_text:
         return 0
-    m = re.search(r"F\s*(\d+)", str(fl_text).upper())
-    return int(m.group(1)) if m else 0
+    m = re.search(r"F\s*([0-9]+)", str(fl_text), flags=re.IGNORECASE)
+    if m:
+        return int(m.group(1))
+    return 0
 
 
-def parse_series_avg(series_str: str) -> float | None:
-    if not series_str:
+def parse_series_avg(series_text: str) -> float | None:
+    if not series_text:
         return None
-    nums = [
-        int(ch)
-        for ch in str(series_str).replace(" ", "").replace("-", "").replace("/", "")
-        if ch in "123456"
-    ]
+    nums = [int(x) for x in re.findall(r"\b([1-6])\b", str(series_text))]
     if not nums:
         return None
-    return round(sum(nums) / len(nums), 2)
+    return sum(nums) / len(nums)
 
 
-def parse_ex_st_value(st_text: str) -> tuple[bool, float | None]:
-    if not st_text:
+def parse_ex_st_value(ex_st_text: str) -> tuple[bool, float | None]:
+    """展示ST文字列を (is_flying, abs_value) に変換する。例: 'F.01' -> (True, 0.01), '.09' -> (False, 0.09)"""
+    if not ex_st_text:
         return False, None
-    s = str(st_text).strip().upper().replace(" ", "")
+    s = str(ex_st_text).strip().upper()
     is_f = s.startswith("F")
-    s_num = s.lstrip("FL")
-    m = re.search(r"(\d?\.\d+)", s_num)
+    m = re.search(r"(\d*\.?\d+)", s)
     if not m:
         return is_f, None
     val = float(m.group(1))
@@ -59,224 +77,226 @@ def parse_ex_st_value(st_text: str) -> tuple[bool, float | None]:
     return is_f, val
 
 
-def calc_wind_bonus(waku: int, wind_dir: str, wind_speed: float) -> float:
-    if wind_dir == "なし" or wind_speed <= 0:
+def _score_ex_time(ex_time: float, best_ex: float) -> float:
+    diff = ex_time - best_ex
+    if diff <= 0.0:
+        return 8.0
+    if diff <= 0.02:
+        return 5.5
+    if diff <= 0.05:
+        return 2.5
+    if diff <= 0.09:
         return 0.0
+    return -3.5
 
-    strong = wind_speed >= 3.0
-    very_strong = wind_speed >= 5.0
 
-    if wind_dir == "向かい":
-        if not strong:
-            return 2.0 if waku == 1 else 0.0
-        if waku == 1:
-            return -6.0 if very_strong else -3.0
-        if waku in (3, 4, 5, 6):
-            return 5.0 if very_strong else 3.0
+def _score_zenken(zenken_time: float | None, best_zenken: float | None) -> float:
+    if zenken_time is None or best_zenken is None:
         return 0.0
-
-    if wind_dir == "追い":
-        if wind_speed <= 2.0:
-            return 2.0 if waku in (1, 2) else 0.0
-        if wind_speed <= 4.0:
-            return 3.0 if waku in (2, 3, 4) else -2.0
-        return 4.0 if waku in (2, 3, 4, 5, 6) else -5.0
-
-    if wind_dir == "左横":
-        if wind_speed <= 2.0:
-            return 2.0 if waku == 1 else 0.0
-        return 3.0 if waku in (3, 4) else -1.0
-
-    if wind_dir == "右横":
-        if wind_speed <= 1.0:
-            return 1.0 if waku == 1 else 0.0
-        return 3.5 if waku in (2, 3, 4, 5, 6) else -4.0
-
-    return 0.0
+    diff = zenken_time - best_zenken
+    if diff <= 0.0:
+        return 4.5
+    if diff <= 0.02:
+        return 2.5
+    if diff <= 0.05:
+        return 0.5
+    if diff <= 0.09:
+        return -1.0
+    return -2.5
 
 
-def calc_st_bonus(st_text: str) -> tuple[float, str]:
-    is_f, val = parse_ex_st_value(st_text)
+def _score_avg_st(avg_st: float, course: int) -> tuple[float, str]:
+    ideal = 0.14 if course <= 2 else 0.15
+    diff = abs(avg_st - ideal)
+    tag = ""
+    if avg_st <= 0.12:
+        tag = "ST早"
+        pts = 5.5
+    elif diff <= 0.02:
+        pts = 4.0
+    elif diff <= 0.04:
+        pts = 1.5
+    else:
+        tag = "ST遅"
+        pts = -2.5
+    return pts, tag
+
+
+def _score_ex_st(ex_st_text: str) -> tuple[float, str]:
+    is_f, val = parse_ex_st_value(ex_st_text)
     if val is None:
         return 0.0, ""
-    if is_f and val >= 0.05:
-        return -8.0, f"展示F.{int(round(val*100)):02d}(攻め過多)"
     if is_f:
-        return -3.0, f"展示F.{int(round(val*100)):02d}"
-    if val >= 0.15:
-        return -5.0, f"展示.{int(round(val*100)):02d}(遅れ)"
-    if val <= 0.08:
-        return 3.0, f"展示.{int(round(val*100)):02d}(好発)"
-    return 0.0, ""
-
-
-def calc_zenken_and_rate_bonus(b: dict, best_zenken: float | None) -> float:
-    """モーター2連率・ボート2連率・前検タイムの補正値を算出"""
-    bonus = 0.0
-
-    m_rate = b.get("motor_rate2")
-    if m_rate is not None:
-        try:
-            mr = float(m_rate)
-            # 35%を基準に、45%で+6pt、54%で+11.4pt、28%で-4.2pt
-            bonus += max(-8.0, min(14.0, (mr - 35.0) * 0.6))
-        except (TypeError, ValueError):
-            pass
-
-    b_rate = b.get("boat_rate2")
-    if b_rate is not None:
-        try:
-            br = float(b_rate)
-            # 35%基準で ±3pt 程度
-            bonus += max(-3.0, min(4.0, (br - 35.0) * 0.25))
-        except (TypeError, ValueError):
-            pass
-
-    z_time = b.get("zenken_time")
-    if z_time is not None and best_zenken is not None:
-        try:
-            zt = float(z_time)
-            diff = max(0.0, zt - best_zenken)
-            # 前検トップなら+6pt、0.05差で+3.5pt、0.12以上差で0pt
-            bonus += max(0.0, 6.0 - diff * 50.0)
-        except (TypeError, ValueError):
-            pass
-
-    return round(bonus, 2)
+        return -4.0, f"展F{val:.2f}"
+    if val <= 0.05:
+        return 4.5, "展ST良"
+    if val <= 0.12:
+        return 2.5, ""
+    if val <= 0.18:
+        return 0.5, ""
+    return -2.0, "展ST遅"
 
 
 def calc_scores(
     boats: list[dict],
-    venue: str = "住之江",
+    venue: str,
     wind_dir: str = "なし",
     wind_speed: float = 0.0,
     bio_enabled: bool = True,
     f_penalty_enabled: bool = False,
     best_zenken: float | None = None,
 ) -> list[dict]:
-    best_time = min(b["ex_time"] for b in boats)
-    if best_zenken is None:
-        z_vals = [float(b["zenken_time"]) for b in boats if b.get("zenken_time") is not None]
-        best_zenken = min(z_vals) if z_vals else None
+    if not boats:
+        return []
 
-    venue_in = VENUE_IN_BONUS.get(venue, 0.0)
-    results = []
+    ex_times = [float(b.get("ex_time", 6.85)) for b in boats]
+    best_ex = min(ex_times) if ex_times else 6.85
+
+    base_nige = VENUE_BASE_NIGE.get(venue, 0.54)
+    scored: list[dict] = []
 
     for b in boats:
-        m_score = MOTOR_SCORE[b["motor_rank"]]
-        t_score = max(0.0, 50.0 - (b["ex_time"] - best_time) * 200.0)
+        waku = int(b.get("waku", 1))
+        course = int(b.get("course", waku))
+        nat_rate = float(b.get("nat_rate", 5.0))
+        avg_st = float(b.get("avg_st", 0.16))
+        ex_time = float(b.get("ex_time", 6.85))
+        tilt = float(b.get("tilt", 0.0))
+        weight = float(b.get("weight", 53.0))
+        motor_rank = str(b.get("motor_rank", "中堅"))
+        style = str(b.get("style", "差し"))
+        fl_text = str(b.get("fl_text", "F0/L0"))
+        series_text = str(b.get("series_results", ""))
+        ex_st_text = str(b.get("ex_st", ".15"))
+        zenken_time = b.get("zenken_time")
 
-        nat_rate = b.get("nat_rate", 5.0) or 5.0
-        r_score = max(-10.0, min(15.0, (nat_rate - 5.0) * 5.0))
+        f_count = parse_flying_count(fl_text)
+        series_avg = parse_series_avg(series_text)
 
-        avg_fin = parse_series_avg(b.get("series_results", ""))
-        s_score = (3.5 - avg_fin) * 6.0 if avg_fin is not None else 0.0
+        # 基礎点（枠・コース）
+        course_base = {1: 58.0, 2: 47.0, 3: 45.0, 4: 43.0, 5: 37.0, 6: 31.0}.get(course, 35.0)
+        if course == 1:
+            course_base += (base_nige - 0.54) * 35.0
 
-        course_bonus = 10.0 if b["waku"] == 1 else (3.0 if b["waku"] == 2 else 0.0)
-        if b["waku"] == 1:
-            course_bonus += venue_in
-        elif venue == "大村" and b["waku"] in (2, 3):
-            course_bonus += 4.0
+        # 全国勝率・機力・決まり手
+        nat_pts = (nat_rate - 5.5) * 4.2
+        motor_pts = RANK_BONUS.get(motor_rank, 0.0)
+        if b.get("motor_rate2") is not None:
+            motor_pts += (float(b["motor_rate2"]) - 35.0) * 0.18
+        style_pts = STYLE_BONUS.get(style, 0.0)
 
-        tilt = float(b.get("tilt", -0.5) or -0.5)
-        tilt_score = max(0.0, tilt + 0.5) * 3.0
+        # 展示・前検・ST
+        ex_pts = _score_ex_time(ex_time, best_ex)
+        zk_pts = _score_zenken(float(zenken_time) if zenken_time is not None else None, best_zenken)
+        st_pts, st_tag_avg = _score_avg_st(avg_st, course)
+        ex_st_pts, st_tag_ex = _score_ex_st(ex_st_text)
 
-        f_count = parse_flying_count(b.get("fl_text", ""))
-        f_pen = (f_count * 4.0) if f_penalty_enabled else 0.0
+        # 今節成績・体重・チルト
+        series_pts = 0.0
+        if series_avg is not None:
+            series_pts = (3.5 - series_avg) * 2.2
+        weight_pts = (53.0 - weight) * 0.25 if weight > 55.0 else 0.0
+        tilt_pts = tilt * 2.0 if course >= 3 else -abs(tilt) * 1.5
 
-        wind_bonus = calc_wind_bonus(b["waku"], wind_dir, wind_speed)
-        st_bonus, st_tag = calc_st_bonus(b.get("ex_st", ""))
-        zk_bonus = calc_zenken_and_rate_bonus(b, best_zenken)
+        # 風向・風速補正
+        wind_pts = 0.0
+        if wind_speed >= 3.0:
+            if wind_dir == "向かい":
+                wind_pts = -3.0 if course == 1 else (2.5 if course in (3, 4) else 0.5)
+            elif wind_dir == "追い":
+                wind_pts = 2.0 if course == 1 else (-1.0 if course in (4, 5, 6) else 0.0)
+            elif wind_dir in ("左横", "右横"):
+                wind_pts = -1.0 if course == 1 else 0.8
 
-        bonus = BIO_BONUS[b["style"]] if bio_enabled else 1.0
-        base = (
-            m_score
-            + t_score
-            + r_score
-            + s_score
-            + course_bonus
-            + tilt_score
-            + wind_bonus
-            + st_bonus
-            + zk_bonus
-            - f_pen
+        # バイオ補正（F持ち・出足/回り足バランス）
+        bio_pts = 0.0
+        if bio_enabled and f_count > 0:
+            bio_pts -= 2.5 * f_count
+
+        # F持ち減点トグル
+        f_pen_pts = -5.0 * f_count if (f_penalty_enabled and f_count > 0) else 0.0
+
+        total = (
+            course_base
+            + nat_pts
+            + motor_pts
+            + style_pts
+            + ex_pts
+            + zk_pts
+            + st_pts
+            + ex_st_pts
+            + series_pts
+            + weight_pts
+            + tilt_pts
+            + wind_pts
+            + bio_pts
+            + f_pen_pts
         )
-        total = round(base * bonus, 1)
 
-        results.append({
-            **b,
-            "diff_time": round(b["ex_time"] - best_time, 2),
-            "avg_finish": avg_fin,
-            "f_count": f_count,
-            "st_tag": st_tag,
-            "zk_bonus": zk_bonus,
-            "score": total,
-        })
+        tags = [t for t in (st_tag_ex, st_tag_avg) if t]
+        item = dict(b)
+        item["f_count"] = f_count
+        item["st_tag"] = "/".join(tags[:1]) if tags else ""
+        item["score"] = round(total, 1)
+        scored.append(item)
 
-    results.sort(key=lambda x: x["score"], reverse=True)
-    return results
-
-
-def judge_race_type(ranked: list[dict], venue: str = "住之江") -> tuple[str, str]:
-    if not ranked:
-        return "穴レース", "データ不足"
-
-    top = ranked[0]
-    second = ranked[1] if len(ranked) > 1 else None
-    gap = (top["score"] - second["score"]) if second else 999.0
-
-    b1 = next((b for b in ranked if b["waku"] == 1), None)
-    b1_gap = (top["score"] - b1["score"]) if b1 else 999.0
-
-    if top["waku"] == 1:
-        return "本命レース", f"{venue}・1号艇イン逃げ本線（2位差 +{gap:.1f}pt）"
-
-    if b1 and b1["motor_rank"] != "下位" and b1["f_count"] == 0 and b1_gap <= 5.0:
-        return "本命レース", f"{venue}・1号艇逃げ中心（{top['waku']}号艇警戒）"
-
-    return (
-        "穴レース",
-        f"{venue}・イン崩れ警戒：{top['waku']}号艇（{top['style']}）が頭候補",
+    ranked = sorted(scored, key=lambda x: x["score"], reverse=True)
+    ranked = apply_venue_stats_bias(
+        ranked,
+        venue=venue,
+        wind_dir=wind_dir,
+        wind_speed=wind_speed,
     )
+    return ranked
 
 
-def suggest_scenario(ranked: list[dict], venue: str = "住之江", wind_dir: str = "なし", wind_speed: float = 0.0) -> str:
-    top = ranked[0]
-    waku = top["waku"]
-    b1 = next((b for b in ranked if b["waku"] == 1), None)
-    b1_gap = (top["score"] - b1["score"]) if b1 else 999.0
+def judge_race_type(ranked: list[dict], venue: str) -> tuple[str, str]:
+    if not ranked:
+        return "波乱レース", "データ不足"
+    top1 = ranked[0]
+    top2 = ranked[1] if len(ranked) > 1 else top1
+    gap = top1["score"] - top2["score"]
+    base_nige = VENUE_BASE_NIGE.get(venue, 0.54)
 
-    wind_note = f"（{wind_dir}風 {wind_speed:.0f}m）" if wind_dir != "なし" and wind_speed > 0 else ""
-    if top["waku"] == 1 or (b1 and b1["motor_rank"] != "下位" and b1["f_count"] == 0 and b1_gap <= 5.0):
-        opps = [str(b["w"]) if "w" in b else str(b["waku"]) for b in ranked if b["waku"] != 1][:3]
-        return f"1号艇の逃げ本線{wind_note}：相手は {', '.join(opps)} 号艇"
-    return f"{waku}号艇の{top['style']}本線{wind_note}：イン崩れ・道中戦に注意"
+    if top1["waku"] == 1 and (gap >= 5.0 or base_nige >= 0.59):
+        return "本命レース", f"1号艇軸が優勢（差 {gap:.1f}pt / 場基準 {base_nige*100:.0f}%）"
+    return "波乱レース", f"軸が割れ気味または差し・まくり圏（差 {gap:.1f}pt）"
 
 
-def suggest_formations(ranked: list[dict], venue: str = "住之江", bio_enabled: bool = True) -> dict:
-    top = ranked[0]
-    b1 = next((b for b in ranked if b["waku"] == 1), None)
-    b1_gap = (top["score"] - b1["score"]) if b1 else 999.0
+def suggest_scenario(ranked: list[dict], venue: str, wind_dir: str, wind_speed: float) -> str:
+    if not ranked:
+        return "展開待ち"
+    top1 = ranked[0]
+    if wind_dir == "向かい" and wind_speed >= 4.0:
+        return f"{venue}の向かい風{wind_speed:.0f}m。1号艇の信頼度低下に注意し、3〜4コースの攻め筋を警戒。"
+    if top1["waku"] == 1:
+        return f"1号艇{top1['player']}の逃げ軸。相手は機力・展示ST上位の差し・まくり差しを厚め。"
+    return f"{top1['waku']}号艇{top1['player']}中心の攻め展開。1号艇の残しと外絡みの折衷。"
 
-    if top["waku"] == 1 or (b1 and b1["motor_rank"] != "下位" and b1["f_count"] == 0 and b1_gap <= 5.0):
-        others = [b["waku"] for b in ranked if b["waku"] != 1]
-        second_list = sorted(others[:2])
-        third_list = sorted(others[:3])
-        formation_3t = f"1 - {''.join(map(str, second_list))} - {''.join(map(str, third_list))}"
-        extra = " / 穴押さえ: 23-1234, 23-234-1" if (venue == "大村" and bio_enabled) else ""
-        return {
-            "pattern": "イン逃げ本線（1号艇頭）",
-            "formation_3t": formation_3t,
-            "note": f"1号艇逃げ切り前提の王道フォーメーション{extra}。",
-        }
 
-    axis = top["waku"]
-    others = [b["waku"] for b in ranked if b["waku"] != axis]
-    second_list = sorted(others[:2])
-    third_list = sorted(others[:4])
-    formation_3t = f"{axis} - {''.join(map(str, second_list))} - {''.join(map(str, third_list))}"
+def suggest_formations(ranked: list[dict], venue: str, bio_enabled: bool = True) -> dict:
+    wakus = [int(b["waku"]) for b in ranked]
+    if len(wakus) < 4:
+        return {"pattern": "基本", "formation_3t": "1-234-23456"}
+
+    w1, w2, w3, w4 = wakus[0], wakus[1], wakus[2], wakus[3]
+    top_w = ranked[0]["waku"]
+
+    if top_w == 1:
+        s1 = "1"
+        s2 = "".join(str(x) for x in sorted({w2, w3, w4}))
+        s3 = "".join(str(x) for x in sorted(wakus[:5]))
+        pattern = "1頭固定・相手絞り"
+    else:
+        s1 = "".join(str(x) for x in sorted({w1, w2}))
+        s2 = "".join(str(x) for x in sorted({w1, w2, w3}))
+        s3 = "".join(str(x) for x in sorted(wakus[:5]))
+        pattern = "センター/穴軸・折衷"
+
+    if not bio_enabled:
+        pattern += "（バイオOFF）"
+
     return {
-        "pattern": f"{axis}号艇 {top['style']}本線",
-        "formation_3t": formation_3t,
-        "note": "イン崩れを想定した別頭フォーメーション。",
+        "pattern": pattern,
+        "formation_3t": f"{s1}-{s2}-{s3}",
     }
