@@ -1,6 +1,9 @@
 import csv
+import io
 import re
 from pathlib import Path
+
+from pypdf import PdfReader
 
 
 def load_motors_csv(path: str = "data/motors.csv") -> dict[tuple[str, int], dict]:
@@ -72,20 +75,59 @@ def parse_motor_lines(venue: str, text: str) -> dict[tuple[str, int], dict]:
 
 def parse_entry_lines(text: str) -> list[dict]:
     """例: '1 山田太郎 12' や '3, 佐藤花子, 8' を抽出"""
-    entries = []
+    entries: list[dict] = []
+    seen_wakus: set[int] = set()
+
     for line in text.splitlines():
-        m = re.match(
-            r"^\s*([1-6])(?:号艇)?[\s,、]+([^\s,、]+)[\s,、]+(\d{1,3})\s*$",
-            line.strip(),
-        )
-        if not m:
+        cleaned = re.sub(r"\u3000", " ", line).strip()
+        if not cleaned:
             continue
-        entries.append({
-            "waku": int(m.group(1)),
-            "player": m.group(2).strip(),
-            "motor_no": int(m.group(3)),
-        })
+
+        # パターン1: 枠 選手名 モーターNo
+        m = re.match(
+            r"^\s*([1-6])(?:号艇)?[\s,、/]+([^\s,、/]+)[\s,、/]+(\d{1,3})(?:\b|\s|$)",
+            cleaned,
+        )
+        if m:
+            waku = int(m.group(1))
+            if waku in seen_wakus:
+                continue
+            seen_wakus.add(waku)
+            entries.append({
+                "waku": waku,
+                "player": m.group(2).strip(),
+                "motor_no": int(m.group(3)),
+            })
+            continue
+
+        # パターン2: PDF抽出等で「枠 登番 選手名 ... モーターNo」のように並ぶケースの補助
+        m2 = re.search(
+            r"\b([1-6])\b[^\d]{1,25}?([^\s\d]{2,10})\s+.*?(\d{1,3})\s*(?:%|代|\s|$)",
+            cleaned,
+        )
+        if m2:
+            waku = int(m2.group(1))
+            if waku in seen_wakus:
+                continue
+            seen_wakus.add(waku)
+            entries.append({
+                "waku": waku,
+                "player": m2.group(2).strip(),
+                "motor_no": int(m2.group(3)),
+            })
+
     return entries
+
+
+def extract_text_from_pdf(file_bytes: bytes) -> str:
+    """PDFバイト列から全ページのテキストを抽出する"""
+    reader = PdfReader(io.BytesIO(file_bytes))
+    pages = []
+    for page in reader.pages:
+        txt = page.extract_text() or ""
+        if txt.strip():
+            pages.append(txt)
+    return "\n".join(pages)
 
 
 def _to_float(val: str | None) -> float | None:
