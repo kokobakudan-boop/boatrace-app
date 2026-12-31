@@ -149,4 +149,4 @@ def update_feedback_from_result(
     予想順位と実際の着順のズレから、選手ごとの補正スコアを更新する。
     予想より良かった選手は＋補正、悪かった選手は−補正。
     """
-    pred_rank_map = {b["waku"]:
+   pred_rank_map = {b["waku"]: idx + 1 for idx, b in enumerate(ranked)}
