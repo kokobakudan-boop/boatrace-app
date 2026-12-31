@@ -230,7 +230,7 @@ def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_ke
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=45) as resp:
+            with urllib.request.urlopen(req, timeout=90) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
             candidates = body.get("candidates") or []
             if not candidates:
@@ -244,11 +244,14 @@ def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_ke
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="replace")
             last_err = f"Gemini API HTTP {e.code} ({model_name}): {detail[:250]}"
-            if e.code in (503, 429, 404):
+            if e.code in (503, 429, 404, 504):
                 continue
             raise RuntimeError(last_err) from e
+        except (TimeoutError, urllib.error.URLError) as e:
+            last_err = f"通信/タイムアウト ({model_name}): {e}"
+            continue
 
-    raise RuntimeError(f"すべてのモデルが混雑または利用不可でした。最後のエラー: {last_err}")
+    raise RuntimeError(f"すべてのモデルで失敗しました。最後のエラー: {last_err}")
 
 
 def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
@@ -589,7 +592,7 @@ with tab_entry:
                 st.warning("Streamlit Secrets に GEMINI_API_KEY を設定するか、上の入力欄にキーを入れてください。")
             else:
                 try:
-                    with st.spinner("モーター・前検タイム表を解析中..."):
+                    with st.spinner("モーター・前検タイム表を解析中（最大90秒）..."):
                         img_payload = [(f.getvalue(), f.type or "image/png") for f in up_motor_imgs]
                         parsed_m = extract_motor_table_from_images(img_payload, api_key)
 
@@ -857,7 +860,7 @@ with tab_choku:
                 st.warning("Streamlit Secrets に GEMINI_API_KEY を設定するか、上の入力欄にキーを入れてください。")
             else:
                 try:
-                    with st.spinner("スクショを解析中..."):
+                    with st.spinner("スクショを解析中（最大90秒）..."):
                         img_payload = [(f.getvalue(), f.type or "image/png") for f in up_imgs]
                         parsed_all = extract_chokuzen_from_images(img_payload, api_key)
 
