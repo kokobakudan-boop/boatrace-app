@@ -1,6 +1,5 @@
 import streamlit as st
 from logic import calc_scores, suggest_scenario, suggest_formations
-
 st.set_page_config(page_title="My Boatrace Memo", layout="centered")
 
 WAKU_COLORS = {
