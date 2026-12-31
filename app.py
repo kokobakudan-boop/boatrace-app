@@ -559,6 +559,16 @@ motor_details: dict[tuple[str, int], dict] = st.session_state.setdefault("motor_
 player_memos: dict[str, str] = st.session_state.setdefault("player_memos", {})
 motor_memos: dict[str, str] = st.session_state.setdefault("motor_memos", {})
 
+# ウィジェット生成前に予約済みの場・R・風向・風速を反映
+if "pending_venue_idx" in st.session_state:
+    st.session_state["ctrl_venue_idx"] = st.session_state.pop("pending_venue_idx")
+if "pending_race_no" in st.session_state:
+    st.session_state["ctrl_race_no"] = st.session_state.pop("pending_race_no")
+if "pending_wind_dir" in st.session_state:
+    st.session_state["ctrl_wind_dir"] = st.session_state.pop("pending_wind_dir")
+if "pending_wind_speed" in st.session_state:
+    st.session_state["ctrl_wind_speed"] = st.session_state.pop("pending_wind_speed")
+
 # コントロールバー
 with st.container(border=True):
     c_v, c_r, c_wd, c_ws, c_b, c_f = st.columns([1.9, 0.9, 1.1, 1.0, 1.1, 1.1])
@@ -649,9 +659,9 @@ with tab_entry:
                     target_r = det_r if (auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
 
                     if auto_sw_entry and det_v in VENUES_24:
-                        st.session_state["ctrl_venue_idx"] = VENUES_24.index(det_v)
+                        st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
                     if auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]:
-                        st.session_state["ctrl_race_no"] = det_r
+                        st.session_state["pending_race_no"] = det_r
 
                     boat_recs = parsed_e.get("boats") or []
                     cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
@@ -692,7 +702,7 @@ with tab_entry:
                     detected_v = normalize_venue_name(parsed_m.get("venue", ""))
                     target_v = detected_v if (use_img_venue and detected_v in VENUES_24) else venue
                     if use_img_venue and detected_v in VENUES_24:
-                        st.session_state["ctrl_venue_idx"] = VENUES_24.index(detected_v)
+                        st.session_state["pending_venue_idx"] = VENUES_24.index(detected_v)
 
                     rows = parsed_m.get("rows") or []
                     saved_cnt = 0
@@ -828,13 +838,13 @@ with tab_entry:
                     target_v = meta_venue if meta_venue in VENUES_24 else venue
                     target_r = meta_race if meta_race in [f"{i}R" for i in range(1, 13)] else race_no
                     if meta_venue in VENUES_24:
-                        st.session_state["ctrl_venue_idx"] = VENUES_24.index(meta_venue)
+                        st.session_state["pending_venue_idx"] = VENUES_24.index(meta_venue)
                     if meta_race in [f"{i}R" for i in range(1, 13)]:
-                        st.session_state["ctrl_race_no"] = meta_race
+                        st.session_state["pending_race_no"] = meta_race
                     if meta_wd in WIND_DIRS:
-                        st.session_state["ctrl_wind_dir"] = meta_wd
+                        st.session_state["pending_wind_dir"] = meta_wd
                     if meta_ws is not None:
-                        st.session_state["ctrl_wind_speed"] = float(meta_ws)
+                        st.session_state["pending_wind_speed"] = float(meta_ws)
                     cnt = apply_boat_records(records, target_v, target_r, player_memos, motor_memos, motor_details)
                     st.success(f"{target_v} {target_r} に {cnt}艇分を反映しました。")
                     st.rerun()
@@ -920,9 +930,9 @@ with tab_choku:
             parsed_wx = parse_weather_paste(wx_text)
             if parsed_wx:
                 if "wind_speed" in parsed_wx:
-                    st.session_state["ctrl_wind_speed"] = parsed_wx["wind_speed"]
+                    st.session_state["pending_wind_speed"] = parsed_wx["wind_speed"]
                 if "wind_dir" in parsed_wx and parsed_wx["wind_dir"] in WIND_DIRS:
-                    st.session_state["ctrl_wind_dir"] = parsed_wx["wind_dir"]
+                    st.session_state["pending_wind_dir"] = parsed_wx["wind_dir"]
                 for k in ["time_label", "weather", "air_temp", "water_temp", "wave_height", "arrow"]:
                     if k in parsed_wx:
                         wx_meta[k] = parsed_wx[k]
@@ -959,9 +969,9 @@ with tab_choku:
 
                     wx_data = parsed_all.get("weather") or {}
                     if wx_data.get("wind_speed") is not None:
-                        st.session_state["ctrl_wind_speed"] = float(wx_data["wind_speed"])
+                        st.session_state["pending_wind_speed"] = float(wx_data["wind_speed"])
                     if wx_data.get("wind_dir") in WIND_DIRS:
-                        st.session_state["ctrl_wind_dir"] = wx_data["wind_dir"]
+                        st.session_state["pending_wind_dir"] = wx_data["wind_dir"]
                     for k in ["time_label", "weather", "air_temp", "water_temp", "wave_height", "arrow"]:
                         if wx_data.get(k):
                             wx_meta[k] = str(wx_data[k])
