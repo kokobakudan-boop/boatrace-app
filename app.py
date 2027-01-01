@@ -1018,9 +1018,11 @@ with tab_pred:
         )
 
 with tab_entry:
+    st.caption(f"現在の反映先目安: {venue} {race_no}（出走表にR記載があれば自動反映、不明時は 〇R）")
+    if st.session_state.get("last_ocr_msg"):
+        st.info(st.session_state["last_ocr_msg"])
     ocr_nonce = st.session_state.get("entry_ocr_nonce", 0)
     up_entry = st.file_uploader("出走表スクショ（1枚〜複数枚）", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key=f"up_entry_{ocr_nonce}")
-    st.caption("※ 出走表にR記載があれば常時自動で反映します（不明時は 〇R）。")
     if not get_gemini_api_key():
         st.text_input("Gemini APIキー", type="password", key="runtime_gemini_api_key")
     if st.button("出走表を反映", type="primary", use_container_width=True):
@@ -1028,21 +1030,31 @@ with tab_entry:
         if not up_entry or not api_key:
             st.warning("画像とAPIキーを確認してください。")
         else:
-            with st.spinner("解析中..."):
-                parsed = extract_entry_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_entry], api_key)
-            det_v = normalize_venue_name(parsed.get("venue"))
-            det_r = normalize_race_no(parsed.get("race_no"))
-            tv = det_v if det_v in VENUES_24 else venue
-            tr = det_r if det_r in RACE_OPTIONS else "〇R"
-            if det_v in VENUES_24:
-                st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
-            st.session_state["pending_race_no"] = tr
-            cnt = apply_boat_records(parsed.get("boats") or [], tv, tr)
-            st.session_state["entry_ocr_nonce"] = ocr_nonce + 1
-            st.success(f"{tv} {tr} に {cnt}艇反映（艇メモ同期済）")
-            st.rerun()
+            try:
+                with st.spinner("解析中..."):
+                    parsed = extract_entry_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_entry], api_key)
+                det_v = normalize_venue_name(parsed.get("venue"))
+                det_r = normalize_race_no(parsed.get("race_no"))
+                tv = det_v if det_v in VENUES_24 else venue
+                tr = det_r if det_r in RACE_OPTIONS else "〇R"
+                boats_raw = parsed.get("boats") or []
+                cnt = apply_boat_records(boats_raw, tv, tr)
+                if cnt == 0:
+                    st.error(f"艇データを抽出できませんでした（検出: {tv} {tr}）。別の画像かAPIキーを確認してください。")
+                else:
+                    if det_v in VENUES_24:
+                        st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
+                    st.session_state["pending_race_no"] = tr
+                    st.session_state["entry_ocr_nonce"] = ocr_nonce + 1
+                    st.session_state["last_ocr_msg"] = f"出走表反映: {tv} {tr}（{cnt}艇）"
+                    st.rerun()
+            except Exception as e:
+                st.error(f"出走表OCRエラー: {e}")
 
 with tab_choku:
+    st.caption(f"反映先: {venue} {race_no}")
+    if st.session_state.get("last_choku_msg"):
+        st.info(st.session_state["last_choku_msg"])
     choku_nonce = st.session_state.get("choku_ocr_nonce", 0)
     up_choku = st.file_uploader("直前情報スクショ（複数枚まとめて可）", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key=f"up_choku_{choku_nonce}")
     if not get_gemini_api_key():
@@ -1052,27 +1064,34 @@ with tab_choku:
         if not up_choku or not api_key:
             st.warning("画像とAPIキーを確認してください。")
         else:
-            with st.spinner(f"{len(up_choku)}枚を解析中..."):
-                parsed_c = extract_chokuzen_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_choku], api_key)
-            wx = parsed_c.get("weather") or {}
-            ws_val = parse_float_safe(wx.get("wind_speed"))
-            if ws_val is not None:
-                st.session_state["pending_wind_speed"] = max(0.0, min(15.0, ws_val))
-            wd_raw = str(wx.get("wind_dir") or "").strip()
-            if wd_raw in WIND_DIRS:
-                st.session_state["pending_wind_dir"] = wd_raw
-            elif "向" in wd_raw:
-                st.session_state["pending_wind_dir"] = "向かい"
-            elif "追" in wd_raw:
-                st.session_state["pending_wind_dir"] = "追い"
-            elif "左" in wd_raw:
-                st.session_state["pending_wind_dir"] = "左横"
-            elif "右" in wd_raw:
-                st.session_state["pending_wind_dir"] = "右横"
-            cnt = apply_boat_records(parsed_c.get("boats") or [], venue, race_no)
-            st.session_state["choku_ocr_nonce"] = choku_nonce + 1
-            st.success(f"{cnt}艇の直前情報を反映しました。")
-            st.rerun()
+            try:
+                with st.spinner(f"{len(up_choku)}枚を解析中..."):
+                    parsed_c = extract_chokuzen_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_choku], api_key)
+                wx = parsed_c.get("weather") or {}
+                ws_val = parse_float_safe(wx.get("wind_speed"))
+                if ws_val is not None:
+                    st.session_state["pending_wind_speed"] = max(0.0, min(15.0, ws_val))
+                wd_raw = str(wx.get("wind_dir") or "").strip()
+                if wd_raw in WIND_DIRS:
+                    st.session_state["pending_wind_dir"] = wd_raw
+                elif "向" in wd_raw:
+                    st.session_state["pending_wind_dir"] = "向かい"
+                elif "追" in wd_raw:
+                    st.session_state["pending_wind_dir"] = "追い"
+                elif "左" in wd_raw:
+                    st.session_state["pending_wind_dir"] = "左横"
+                elif "右" in wd_raw:
+                    st.session_state["pending_wind_dir"] = "右横"
+                boats_raw = parsed_c.get("boats") or []
+                cnt = apply_boat_records(boats_raw, venue, race_no)
+                if cnt == 0 and ws_val is None:
+                    st.error("直前情報を抽出できませんでした。画像枚数や画質を確認してください。")
+                else:
+                    st.session_state["choku_ocr_nonce"] = choku_nonce + 1
+                    st.session_state["last_choku_msg"] = f"直前反映: {venue} {race_no}（{cnt}艇 / 風速 {ws_val}）"
+                    st.rerun()
+            except Exception as e:
+                st.error(f"直前情報OCRエラー: {e}")
 
     for w in range(1, 7):
         bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
@@ -1100,13 +1119,19 @@ with tab_motor:
         if not up_motor or not api_key:
             st.warning("スクショとAPIキーを確認してください。")
         else:
-            with st.spinner(f"{len(up_motor)}枚のモーター表を解析中..."):
-                parsed_mt = extract_motor_table_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_motor], api_key)
-            det_v = normalize_venue_name(parsed_mt.get("venue")) or venue
-            cnt = apply_motor_rows(parsed_mt.get("rows") or [], det_v, session_master, motor_details)
-            st.session_state["motor_ocr_nonce"] = motor_nonce + 1
-            st.success(f"{det_v} のモーター情報を {cnt}件 保存・反映しました。")
-            st.rerun()
+            try:
+                with st.spinner(f"{len(up_motor)}枚のモーター表を解析中..."):
+                    parsed_mt = extract_motor_table_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_motor], api_key)
+                det_v = normalize_venue_name(parsed_mt.get("venue")) or venue
+                cnt = apply_motor_rows(parsed_mt.get("rows") or [], det_v, session_master, motor_details)
+                if cnt == 0:
+                    st.error("モーター行を抽出できませんでした。")
+                else:
+                    st.session_state["motor_ocr_nonce"] = motor_nonce + 1
+                    st.success(f"{det_v} のモーター情報を {cnt}件 保存・反映しました。")
+                    st.rerun()
+            except Exception as e:
+                st.error(f"モーターOCRエラー: {e}")
 
     mot_paste = st.text_area("テキスト貼り付けでも反映可（例: 38 54.3 前検6.65）", height=80, key=f"mot_paste_{venue}")
     col_m1, col_m2 = st.columns(2)
@@ -1159,13 +1184,19 @@ with tab_odds:
         if not up_odds or not api_key:
             st.warning("オッズスクショとAPIキーを確認してください。")
         else:
-            with st.spinner(f"{len(up_odds)}枚のオッズ表を解析中..."):
-                parsed_odds = extract_odds_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_odds], api_key)
-            target_odds = odds_map.setdefault(odds_key, {})
-            cnt = apply_odds_records(parsed_odds.get("odds") or [], target_odds)
-            st.session_state["odds_ocr_nonce"] = odds_nonce + 1
-            st.success(f"{venue} {race_no} に {cnt}点のオッズを反映しました。")
-            st.rerun()
+            try:
+                with st.spinner(f"{len(up_odds)}枚のオッズ表を解析中..."):
+                    parsed_odds = extract_odds_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_odds], api_key)
+                target_odds = odds_map.setdefault(odds_key, {})
+                cnt = apply_odds_records(parsed_odds.get("odds") or [], target_odds)
+                if cnt == 0:
+                    st.error("オッズを抽出できませんでした。")
+                else:
+                    st.session_state["odds_ocr_nonce"] = odds_nonce + 1
+                    st.success(f"{venue} {race_no} に {cnt}点のオッズを反映しました。")
+                    st.rerun()
+            except Exception as e:
+                st.error(f"オッズOCRエラー: {e}")
 
     existing_odds = odds_map.get(odds_key, {})
     default_txt = "\n".join(f"{k} {v}" for k, v in sorted(existing_odds.items()))
