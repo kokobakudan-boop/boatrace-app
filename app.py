@@ -88,6 +88,8 @@ VENUES_24 = [
     "下関", "若松", "芦屋", "福岡", "唐津", "大村",
 ]
 
+RACE_OPTIONS = ["〇R"] + [f"{i}R" for i in range(1, 13)]
+
 VENUE_LINKS = {
     "桐生": {"code": "01", "top": "https://www.kiryu-kyotei.com/"},
     "戸田": {"code": "02", "top": "https://www.boatrace-toda.jp/"},
@@ -153,13 +155,16 @@ st.markdown(
     .kb-banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; }
     .kb-banner-ana { border-left: 6px solid #E11D48; background: #FFF1F2; }
     .kb-banner-honmei { border-left: 6px solid #0284C7; background: #F0F9FF; }
-    .kb-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; margin-right: 6px; }
     .kb-boat-card { background: #fff; border: 1px solid #CBD5E1; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .kb-waku { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; font-weight: 900; font-size: 14px; border: 1.5px solid #0F172A; flex-shrink: 0; }
     .kb-chip { display: inline-block; background: #F1F5F9; color: #334155; border-radius: 6px; padding: 1px 6px; font-size: 11px; font-weight: 600; margin-right: 4px; margin-top: 2px; }
     .kb-score { font-size: 18px; font-weight: 900; color: #0C4A6E; text-align: right; white-space: nowrap; }
     .bet-chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-    .bet-chip { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 900; background: #FFFFFF; border: 1.5px solid #0F172A; color: #0F172A; }
+    .bet-chip { display: inline-flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border-radius: 9px; font-size: 13px; font-weight: 900; background: #FFFFFF; border: 2px solid #0F172A; color: #0F172A; min-width: 96px; }
+    .bet-chip-strong { border-color: #0284C7; background: #F0F9FF; color: #0C4A6E; }
+    .bet-chip-value { border-color: #0D9488; background: #F0FDFA; color: #115E59; }
+    .bet-chip-low { border-style: dashed; border-color: #94A3B8; background: #F1F5F9; color: #64748B; opacity: 0.78; }
+    .bet-sub { font-size: 10px; font-weight: 700; margin-top: 2px; }
     .ana-box { background: #FFF1F2; border: 1.5px solid #E11D48; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
     </style>
     """,
@@ -186,6 +191,16 @@ def normalize_venue_name(raw_name: str | None) -> str | None:
         if hira in s:
             return v
     return None
+
+
+def normalize_race_no(raw_race: str | None) -> str:
+    s = str(raw_race or "").strip().upper()
+    m = re.search(r"(\d{1,2})\s*R?", s)
+    if m:
+        n = int(m.group(1))
+        if 1 <= n <= 12:
+            return f"{n}R"
+    return "〇R"
 
 
 def rank_from_rate2(rate2: float | None) -> str:
@@ -222,6 +237,26 @@ def parse_ex_st_value(ex_st_text: str) -> tuple[bool, float | None]:
 def parse_flying_count(fl_text: str) -> int:
     m = re.search(r"F\s*(\d+)", str(fl_text or ""), re.IGNORECASE)
     return int(m.group(1)) if m else 0
+
+
+def parse_odds_lines(text: str) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for line in str(text or "").splitlines():
+        m = re.search(r"([1-6])\s*[-=]\s*([1-6])\s*[-=]\s*([1-6])\s+([0-9]+(?:\.[0-9]+)?)", line)
+        if m:
+            combo = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+            out[combo] = float(m.group(4))
+    return out
+
+
+def normalize_combo_key(raw: str) -> str | None:
+    m = re.search(r"([1-6])\s*[-=]\s*([1-6])\s*[-=]\s*([1-6])", str(raw or ""))
+    if not m:
+        return None
+    a, b, c = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if len({a, b, c}) < 3:
+        return None
+    return f"{a}-{b}-{c}"
 
 
 def build_teimemo_race_list(records: list[dict]) -> list[dict]:
@@ -275,7 +310,7 @@ def save_persistent_store() -> None:
 
         payload = {
             "venue_idx": st.session_state.get("ctrl_venue_idx", 23),
-            "race_no": st.session_state.get("ctrl_race_no", "1R"),
+            "race_no": st.session_state.get("ctrl_race_no", "〇R"),
             "wind_dir": st.session_state.get("ctrl_wind_dir", "なし"),
             "wind_speed": st.session_state.get("ctrl_wind_speed", 2.0),
             "stabilizer": st.session_state.get("ctrl_stabilizer", False),
@@ -284,6 +319,7 @@ def save_persistent_store() -> None:
             "session_motors": session_motors_serial,
             "player_memos": st.session_state.get("player_memos", {}),
             "motor_memos": st.session_state.get("motor_memos", {}),
+            "odds_map": st.session_state.get("odds_map", {}),
             "race_entries": race_entries,
         }
         STORE_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
@@ -300,7 +336,8 @@ def restore_persistent_store_once() -> None:
         return
 
     st.session_state.setdefault("ctrl_venue_idx", int(data.get("venue_idx", 23)))
-    st.session_state.setdefault("ctrl_race_no", data.get("race_no", "1R"))
+    saved_r = data.get("race_no", "〇R")
+    st.session_state.setdefault("ctrl_race_no", saved_r if saved_r in RACE_OPTIONS else "〇R")
     st.session_state.setdefault("ctrl_wind_dir", data.get("wind_dir", "なし"))
     st.session_state.setdefault("ctrl_wind_speed", float(data.get("wind_speed", 2.0)))
     st.session_state.setdefault("ctrl_stabilizer", bool(data.get("stabilizer", False)))
@@ -327,6 +364,7 @@ def restore_persistent_store_once() -> None:
 
     st.session_state.setdefault("player_memos", dict(data.get("player_memos") or {}))
     st.session_state.setdefault("motor_memos", dict(data.get("motor_memos") or {}))
+    st.session_state.setdefault("odds_map", dict(data.get("odds_map") or {}))
 
     for k, v in (data.get("race_entries") or {}).items():
         st.session_state.setdefault(k, v)
@@ -523,6 +561,35 @@ def build_upset_bets_unlimited(ranked: list[dict]) -> list[str]:
     return bets
 
 
+def evaluate_bet_stake_level(combo: str, idx: int, total_bets: int, race_odds: dict[str, float]) -> tuple[str, str, str]:
+    odds = race_odds.get(combo)
+    if odds is None:
+        return ("bet-chip-strong" if idx == 0 else "bet-chip", "予想重視", "オッズ未入力")
+
+    all_vals = [v for v in race_odds.values() if isinstance(v, (int, float)) and v > 0]
+    min_odds = min(all_vals) if all_vals else odds
+
+    is_too_cheap = (odds <= 4.5 and idx >= 0 and total_bets >= 4 and (min_odds == odds or odds <= min_odds * 1.25))
+    if is_too_cheap and idx == 0:
+        return ("bet-chip-low", "勝負度↓(妙味薄)", f"{odds:.1f}倍")
+    if odds <= 3.5 and idx > 0:
+        return ("bet-chip-low", "勝負度↓(安目)", f"{odds:.1f}倍")
+    if odds >= 12.0 and idx <= 3:
+        return ("bet-chip-value", "勝負度↑(妙味◎)", f"{odds:.1f}倍")
+    return ("bet-chip-strong" if idx == 0 else "bet-chip", "勝負度○", f"{odds:.1f}倍")
+
+
+def render_bet_chips(bets: list[str], race_odds: dict[str, float]) -> str:
+    chips = []
+    for idx, combo in enumerate(bets):
+        css_cls, label, odds_txt = evaluate_bet_stake_level(combo, idx, len(bets), race_odds)
+        chips.append(
+            f'<span class="bet-chip {css_cls}">{combo}'
+            f'<span class="bet-sub">{odds_txt} ・ {label}</span></span>'
+        )
+    return f'<div class="bet-chip-wrap">{"".join(chips)}</div>'
+
+
 def get_gemini_api_key() -> str:
     try:
         key = st.secrets.get("GEMINI_API_KEY", "")
@@ -579,7 +646,7 @@ def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_ke
 
 def extract_entry_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
-        "競艇の出走表スクショから1〜6号艇をJSONのみで抽出。"
+        "競艇の出走表スクショから1〜6号艇をJSONのみで抽出。Rが不明ならnull。"
         'スキーマ: {"venue":null,"race_no":null,"boats":[{"waku":1,"player":"","reg_class":"","fl_text":"","avg_st":0.16,"nat_rate":6.92,"motor_no":45,"motor_rate2":41.44,"series_results":""}]}'
     )
     return call_gemini_vision(images, prompt, api_key)
@@ -596,10 +663,35 @@ def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) 
 
 def extract_motor_table_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
-        "競艇のモーター・前検タイム表から全行をJSONのみで抽出。"
+        "競艇のモーター・前検タイム表スクショ（複数枚可）から全行をJSONのみで抽出。"
         'スキーマ: {"venue":null,"rows":[{"rank_order":1,"reg_no":"","player":"","player_class":"","motor_no":38,"motor_rate2":54.3,"boat_no":36,"boat_rate2":30.2,"zenken_time":6.65}]}'
     )
     return call_gemini_vision(images, prompt, api_key)
+
+
+def extract_odds_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
+    prompt = (
+        "競艇の3連単オッズ表スクショ（複数枚可）から買い目とオッズ倍率をJSONのみで抽出。"
+        'スキーマ: {"venue":null,"race_no":null,"odds":[{"combo":"1-2-3","odds":3.0}]}'
+    )
+    return call_gemini_vision(images, prompt, api_key)
+
+
+def apply_odds_records(records: list[dict], target_odds: dict[str, float]) -> int:
+    applied = 0
+    for rec in records or []:
+        combo = normalize_combo_key(str(rec.get("combo") or ""))
+        if not combo:
+            continue
+        try:
+            val = float(rec.get("odds"))
+        except (TypeError, ValueError):
+            continue
+        if val > 0:
+            target_odds[combo] = val
+            applied += 1
+    save_persistent_store()
+    return applied
 
 
 def apply_boat_records(records: list[dict], target_venue: str, target_race: str) -> int:
@@ -666,7 +758,6 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
                     pass
         applied += 1
 
-    # 艇メモ（pages/2_艇メモ.py）と同期
     sync_boats = []
     for w in range(1, 7):
         sync_boats.append({
@@ -675,6 +766,43 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
             "reg_class": st.session_state.get(f"reg_{target_venue}_{target_race}_{w}", ""),
         })
     st.session_state["current_race"] = build_teimemo_race_list(sync_boats)
+    save_persistent_store()
+    return applied
+
+
+def apply_motor_rows(rows: list[dict], target_venue: str, session_master: dict, motor_details: dict) -> int:
+    applied = 0
+    for r in rows:
+        try:
+            m_no = int(r.get("motor_no"))
+        except (TypeError, ValueError):
+            continue
+        r2_raw = r.get("motor_rate2")
+        try:
+            r2 = float(r2_raw) if r2_raw is not None and str(r2_raw).strip() != "" else None
+        except (TypeError, ValueError):
+            r2 = None
+        zk_raw = r.get("zenken_time")
+        try:
+            zk = float(zk_raw) if zk_raw is not None and str(zk_raw).strip() != "" else None
+        except (TypeError, ValueError):
+            zk = None
+
+        rank_val = rank_from_rate2(r2 if r2 is not None else 35.0)
+        existing = motor_details.get((target_venue, m_no), {})
+        motor_details[(target_venue, m_no)] = {
+            **existing,
+            "motor_no": m_no,
+            "motor_rate2": r2 if r2 is not None else existing.get("motor_rate2"),
+            "zenken_time": zk if zk is not None else existing.get("zenken_time"),
+            "motor_rank": rank_val,
+            "player": norm_player_key(str(r.get("player") or existing.get("player") or "")),
+        }
+        session_master[(target_venue, m_no)] = {
+            "rate2": r2 if r2 is not None else 35.0,
+            "rank": rank_val,
+        }
+        applied += 1
     save_persistent_store()
     return applied
 
@@ -691,8 +819,8 @@ if "pending_wind_speed" in st.session_state:
     st.session_state["ctrl_wind_speed"] = st.session_state.pop("pending_wind_speed")
 
 st.markdown(
-    '<div class="kb-hero"><div class="kb-hero-title">艇メモ（永続同期・高速OCR版）</div>'
-    '<div class="kb-hero-desc">艇メモ連携・場/R保持・モーター永続化・複数枚直前対応（1280px/75%）</div></div>',
+    '<div class="kb-hero"><div class="kb-hero-title">艇メモ（締切直前オッズOCR・R自動反映版）</div>'
+    '<div class="kb-hero-desc">オッズスクショOCR・出走表R常時ON・オッズ連動で勝負度ダウン表示</div></div>',
     unsafe_allow_html=True,
 )
 
@@ -702,12 +830,13 @@ merged_master = {**base_master, **session_master}
 motor_details: dict[tuple[str, int], dict] = st.session_state.setdefault("motor_details", {})
 player_memos: dict[str, str] = st.session_state.setdefault("player_memos", {})
 motor_memos: dict[str, str] = st.session_state.setdefault("motor_memos", {})
+odds_map: dict[str, dict[str, float]] = st.session_state.setdefault("odds_map", {})
 
 with st.container(border=True):
     c_v, c_r, c_wd, c_ws, c_st = st.columns([2.0, 1.0, 1.1, 1.0, 1.0])
     venue_idx = c_v.selectbox("開催場", range(len(VENUES_24)), format_func=lambda i: f"{i+1:02d} {VENUES_24[i]}", key="ctrl_venue_idx")
     venue = VENUES_24[venue_idx]
-    race_no = c_r.selectbox("R", [f"{i}R" for i in range(1, 13)], key="ctrl_race_no")
+    race_no = c_r.selectbox("R", RACE_OPTIONS, key="ctrl_race_no")
     wind_dir = c_wd.selectbox("風向", WIND_DIRS, key="ctrl_wind_dir")
     wind_speed = c_ws.number_input("風速(m)", 0.0, 15.0, step=1.0, key="ctrl_wind_speed")
     stabilizer_enabled = c_st.toggle("安定板", key="ctrl_stabilizer")
@@ -736,15 +865,15 @@ if not st.session_state.get("current_race"):
         for w in range(1, 7)
     ])
 
-tab_pred, tab_entry, tab_choku, tab_motor, tab_links = st.tabs([
+tab_pred, tab_entry, tab_choku, tab_motor, tab_odds, tab_links = st.tabs([
     "🏆 予想・買い目",
     "📋 出走表取込",
-    "⏱ 直前情報（複数枚可）",
+    "⏱ 直前情報",
     "⚙ モーター保持",
+    "💴 オッズ入力",
     "🔗 公式リンク",
 ])
 
-# スコア計算
 venue_zenkens = [float(info["zenken_time"]) for (v_k, _), info in motor_details.items() if v_k == venue and info.get("zenken_time") is not None]
 venue_best_zenken = min(venue_zenkens) if venue_zenkens else None
 
@@ -777,6 +906,7 @@ for waku in range(1, 7):
 ranked = calc_scores_safe(boats, venue, wind_dir, wind_speed, True, False, stabilizer_enabled, venue_best_zenken)
 upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed, stabilizer_enabled)
 is_upset_zone = upset_prob >= 40.0
+race_odds = odds_map.get(f"{venue}_{race_no}", {})
 
 with tab_pred:
     b_cls = "kb-banner-ana" if is_upset_zone else "kb-banner-honmei"
@@ -786,20 +916,21 @@ with tab_pred:
         unsafe_allow_html=True,
     )
 
-    st.markdown("#### 買い目（4〜6点切替）")
+    st.markdown("#### 買い目（4〜6点切替・オッズ連動で勝負度調整）")
     t4, t5, t6 = st.tabs(["4点", "5点", "6点"])
     for tab_box, pts in [(t4, 4), (t5, 5), (t6, 6)]:
         with tab_box:
             bets, form_str = build_main_bets_exact(ranked, pts)
-            st.caption(f"フォーメーション目安: {form_str} / ¥{len(bets)*100:,}")
-            chips = "".join(f'<span class="bet-chip">{c}</span>' for c in bets)
-            st.markdown(f'<div class="bet-chip-wrap">{chips}</div>', unsafe_allow_html=True)
+            st.caption(f"フォーメーション目安: {form_str} / ¥{len(bets)*100:,}（破線グレー＝オッズ安めで勝負度↓）")
+            st.markdown(render_bet_chips(bets, race_odds), unsafe_allow_html=True)
 
     force_ana = st.checkbox("穴買い目を表示", value=False, key=f"force_ana_{venue}_{race_no}")
     if is_upset_zone or force_ana:
         ana_bets = build_upset_bets_unlimited(ranked)
-        ana_chips = "".join(f'<span class="bet-chip">{c}</span>' for c in ana_bets)
-        st.markdown(f'<div class="ana-box"><b>🔥 穴・大穴（点数制限なし）</b><div class="bet-chip-wrap">{ana_chips}</div></div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="ana-box"><b>🔥 穴・大穴（点数制限なし）</b>{render_bet_chips(ana_bets, race_odds)}</div>',
+            unsafe_allow_html=True,
+        )
 
     st.markdown("#### 6艇スコア（枠色連動）")
     for idx, b in enumerate(ranked, start=1):
@@ -818,8 +949,8 @@ with tab_pred:
 
 with tab_entry:
     ocr_nonce = st.session_state.get("entry_ocr_nonce", 0)
-    up_entry = st.file_uploader("出走表スクショ（1枚）", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key=f"up_entry_{ocr_nonce}")
-    auto_sw = st.checkbox("場名・Rが読めたら自動切替", value=False, key="chk_auto_sw_entry")
+    up_entry = st.file_uploader("出走表スクショ（1枚〜複数枚）", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key=f"up_entry_{ocr_nonce}")
+    st.caption("※ 出走表にR記載があれば常時自動で反映します（不明時は 〇R）。")
     if not get_gemini_api_key():
         st.text_input("Gemini APIキー", type="password", key="runtime_gemini_api_key")
     if st.button("出走表を反映", type="primary", use_container_width=True):
@@ -830,19 +961,16 @@ with tab_entry:
             with st.spinner("解析中..."):
                 parsed = extract_entry_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_entry], api_key)
             det_v = normalize_venue_name(parsed.get("venue"))
-            det_r = str(parsed.get("race_no") or "").strip().upper()
-            tv = det_v if (auto_sw and det_v in VENUES_24) else venue
-            tr = det_r if (auto_sw and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
-            if auto_sw and det_v in VENUES_24:
+            det_r = normalize_race_no(parsed.get("race_no"))
+            tv = det_v if det_v in VENUES_24 else venue
+            tr = det_r if det_r in RACE_OPTIONS else "〇R"
+            if det_v in VENUES_24:
                 st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
-            if auto_sw and det_r in [f"{i}R" for i in range(1, 13)]:
-                st.session_state["pending_race_no"] = det_r
+            st.session_state["pending_race_no"] = tr
             cnt = apply_boat_records(parsed.get("boats") or [], tv, tr)
             st.session_state["entry_ocr_nonce"] = ocr_nonce + 1
             st.success(f"{tv} {tr} に {cnt}艇反映（艇メモ同期済）")
             st.rerun()
-
-    st.caption("※ スマホのギャラリー内スクショはブラウザ仕様上、自動削除できません。解析後は入力欄をクリアします。")
 
 with tab_choku:
     choku_nonce = st.session_state.get("choku_ocr_nonce", 0)
@@ -878,9 +1006,31 @@ with tab_choku:
 
 with tab_motor:
     st.caption("削除ボタンを押すまで、この場のモーター情報は永続保存されます。")
-    mot_paste = st.text_area("モーター評価貼り付け（例: 38 54.3 前検6.65）", height=90, key=f"mot_paste_{venue}")
+    motor_nonce = st.session_state.get("motor_ocr_nonce", 0)
+    up_motor = st.file_uploader(
+        "モーター・前検タイム表スクショ（複数枚可）",
+        type=["png", "jpg", "jpeg", "webp"],
+        accept_multiple_files=True,
+        key=f"up_motor_{motor_nonce}",
+    )
+    if not get_gemini_api_key():
+        st.text_input("Gemini APIキー", type="password", key="runtime_gemini_api_key")
+    if st.button("スクショからモーター反映", type="primary", use_container_width=True):
+        api_key = get_gemini_api_key()
+        if not up_motor or not api_key:
+            st.warning("スクショとAPIキーを確認してください。")
+        else:
+            with st.spinner(f"{len(up_motor)}枚のモーター表を解析中..."):
+                parsed_mt = extract_motor_table_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_motor], api_key)
+            det_v = normalize_venue_name(parsed_mt.get("venue")) or venue
+            cnt = apply_motor_rows(parsed_mt.get("rows") or [], det_v, session_master, motor_details)
+            st.session_state["motor_ocr_nonce"] = motor_nonce + 1
+            st.success(f"{det_v} のモーター情報を {cnt}件 保存・反映しました。")
+            st.rerun()
+
+    mot_paste = st.text_area("テキスト貼り付けでも反映可（例: 38 54.3 前検6.65）", height=80, key=f"mot_paste_{venue}")
     col_m1, col_m2 = st.columns(2)
-    if col_m1.button("保存して反映", type="primary", use_container_width=True):
+    if col_m1.button("テキストを保存して反映", use_container_width=True):
         parsed_m = parse_motor_lines(venue, mot_paste)
         session_master.update(parsed_m)
         for (v_k, m_no), info in parsed_m.items():
@@ -912,11 +1062,52 @@ with tab_motor:
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
+with tab_odds:
+    odds_key = f"{venue}_{race_no}"
+    st.caption(f"{venue} {race_no} の3連単オッズを締切直前スクショOCRまたはテキストで反映します。")
+    odds_nonce = st.session_state.get("odds_ocr_nonce", 0)
+    up_odds = st.file_uploader(
+        "オッズ表スクショ（複数枚可）",
+        type=["png", "jpg", "jpeg", "webp"],
+        accept_multiple_files=True,
+        key=f"up_odds_{odds_nonce}",
+    )
+    if not get_gemini_api_key():
+        st.text_input("Gemini APIキー", type="password", key="runtime_gemini_api_key")
+    if st.button("スクショからオッズ反映", type="primary", use_container_width=True):
+        api_key = get_gemini_api_key()
+        if not up_odds or not api_key:
+            st.warning("オッズスクショとAPIキーを確認してください。")
+        else:
+            with st.spinner(f"{len(up_odds)}枚のオッズ表を解析中..."):
+                parsed_odds = extract_odds_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_odds], api_key)
+            target_odds = odds_map.setdefault(odds_key, {})
+            cnt = apply_odds_records(parsed_odds.get("odds") or [], target_odds)
+            st.session_state["odds_ocr_nonce"] = odds_nonce + 1
+            st.success(f"{venue} {race_no} に {cnt}点のオッズを反映しました。")
+            st.rerun()
+
+    existing_odds = odds_map.get(odds_key, {})
+    default_txt = "\n".join(f"{k} {v}" for k, v in sorted(existing_odds.items()))
+    odds_paste = st.text_area("テキスト貼り付けでも反映可（例: 1-2-3 3.0 / 1-3-4 15.2）", value=default_txt, height=130, key=f"odds_paste_{odds_key}")
+    c_o1, c_o2 = st.columns(2)
+    if c_o1.button("テキストのオッズを反映", use_container_width=True):
+        parsed_o = parse_odds_lines(odds_paste)
+        odds_map[odds_key] = parsed_o
+        save_persistent_store()
+        st.success(f"{len(parsed_o)}点のオッズを反映しました。")
+        st.rerun()
+    if c_o2.button("このRのオッズを削除", use_container_width=True):
+        odds_map.pop(odds_key, None)
+        save_persistent_store()
+        st.info("オッズを削除しました。")
+        st.rerun()
+
 with tab_links:
     JST = timezone(timedelta(hours=9))
     today_hd = datetime.now(JST).strftime("%Y%m%d")
     cur_info = VENUE_LINKS[venue]
-    r_num = int(race_no.replace("R", ""))
+    r_num = int(race_no.replace("R", "")) if race_no.endswith("R") and race_no[:-1].isdigit() else 1
     st.link_button("📋 公式 出走表", f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={r_num}&jcd={cur_info['code']}&hd={today_hd}", use_container_width=True, type="primary")
     st.link_button("⏱ 公式 直前情報", f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r_num}&jcd={cur_info['code']}&hd={today_hd}", use_container_width=True)
     st.link_button("🏠 場 公式HP", cur_info["top"], use_container_width=True)
