@@ -54,7 +54,7 @@ except Exception:
         return {}
 
 st.set_page_config(
-    page_title="艇メモ | 予想ノート",
+    page_title="ボート予想アプリ（ボーちゃん）",
     page_icon="🚤",
     layout="wide",
 )
@@ -149,7 +149,9 @@ st.markdown(
     <style>
     .stApp { background: #F8FAFC; }
     .kb-hero { background: #0C4A6E; color: #fff; padding: 14px 18px; border-radius: 12px; margin-bottom: 10px; }
+    .kb-hero-title-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
     .kb-hero-title { font-size: 20px; font-weight: 900; margin: 0; }
+    .kb-hero-sub { font-size: 11px; font-weight: 600; color: #7DD3FC; }
     .kb-hero-desc { margin: 2px 0 0 0; font-size: 12px; color: #BAE6FD; }
     .kb-banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; }
     .kb-banner-ana { border-left: 6px solid #E11D48; background: #FFF1F2; }
@@ -952,8 +954,13 @@ if "pending_wind_speed" in st.session_state:
         st.session_state["ctrl_wind_speed"] = max(0.0, min(15.0, ws_val))
 
 st.markdown(
-    '<div class="kb-hero"><div class="kb-hero-title">艇メモ（大村CSV試験運用・前検優先版）</div>'
-    '<div class="kb-hero-desc">長期2連率CSV＋前検タイム最優先・直前/艇メモJSON連携</div></div>',
+    '<div class="kb-hero">'
+    '<div class="kb-hero-title-row">'
+    '<span class="kb-hero-title">ボート予想アプリ（ボーちゃん）</span>'
+    '<span class="kb-hero-sub">艇メモ（大村CSV試験運用・前検優先版）</span>'
+    '</div>'
+    '<div class="kb-hero-desc">長期2連率CSV＋前検タイム最優先・直前/艇メモJSON連携</div>'
+    '</div>',
     unsafe_allow_html=True,
 )
 
