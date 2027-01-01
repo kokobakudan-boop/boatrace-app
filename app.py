@@ -1047,7 +1047,9 @@ with tab_choku:
                 parsed_c = extract_chokuzen_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_choku], api_key)
             wx = parsed_c.get("weather") or {}
             if wx.get("wind_speed") is not None:
-                st.session_state["pending_wind_speed"] = float(wx["wind_speed"])
+                m_ws = re.search(r"(\d+(?:\.\d+)?)", str(wx["wind_speed"]))
+                if m_ws:
+                    st.session_state["pending_wind_speed"] = float(m_ws.group(1))
             if wx.get("wind_dir") in WIND_DIRS:
                 st.session_state["pending_wind_dir"] = wx["wind_dir"]
             cnt = apply_boat_records(parsed_c.get("boats") or [], venue, race_no)
