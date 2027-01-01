@@ -686,9 +686,9 @@ if st.button("スクショから出走表を自動反映", type="primary", key=f
 
 with t_mot:
     st.markdown("#### モーター・ボート・前検タイム評価（スクショAI読取 ＆ テキスト）")
-        st.caption("公式HPの『モーター・ボート・前検タイム』順位表スクショを1〜複数枚アップすると、2連率・前検タイム・ランクを自動反映します。")
+    st.caption("公式HPの『モーター・ボート・前検タイム』順位表スクショを1〜複数枚アップすると、2連率・前検タイム・ランクを自動反映します。")
 
-        up_motor_imgs = st.file_uploader(
+            up_motor_imgs = st.file_uploader(
             "モーター・前検タイム表のスクショを選択（複数枚OK）",
             type=["png", "jpg", "jpeg", "webp"],
             accept_multiple_files=True,
