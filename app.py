@@ -1091,7 +1091,7 @@ ranked = calc_scores_safe(
 upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed, stabilizer_enabled)
 is_upset_zone = upset_prob >= 40.0
 stab_badge = "<span class='kb-badge' style='background:#0F766E;color:#fff;margin-right:8px;'>安定板補正ON（1〜3C有利）</span>" if stabilizer_enabled else ""
-    st.markdown(
+st.markdown(
         f"<div class='{box_cls}'><span class='kb-badge {b_cls}'>{race_label}（穴確率 {upset_prob:.0f}%）</span>"
         f"{stab_badge}<span style='font-weight:800;'>{race_reason}</span>"
         f"<div style='margin-top:5px;font-size:13px;'>💡 {scenario}</div></div>",
