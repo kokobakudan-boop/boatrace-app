@@ -10,7 +10,6 @@ import urllib.error
 import urllib.request
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 
 try:
     from PIL import Image
@@ -170,25 +169,6 @@ st.markdown(
     </style>
     """,
     unsafe_allow_html=True,
-)
-
-components.html(
-    """
-    <script>
-    const doc = window.parent.document;
-    function disableSelectKeyboard() {
-        doc.querySelectorAll('div[data-baseweb="select"] input').forEach((el) => {
-            el.setAttribute('readonly', 'true');
-            el.setAttribute('inputmode', 'none');
-        });
-    }
-    disableSelectKeyboard();
-    const observer = new MutationObserver(disableSelectKeyboard);
-    observer.observe(doc.body, { childList: true, subtree: true });
-    </script>
-    """,
-    height=0,
-    width=0,
 )
 
 
@@ -888,15 +868,35 @@ tab_pred, tab_entry, tab_choku, tab_motor, tab_odds, tab_links = st.tabs([
 
 with tab_pred:
     with st.container(border=True):
-        c_v, c_r, c_wd, c_ws, c_st = st.columns([2.0, 1.0, 1.1, 1.0, 1.0])
-        venue_idx = c_v.selectbox(
-            "開催場", range(len(VENUES_24)),
-            format_func=lambda i: f"{i+1:02d} {VENUES_24[i]}",
-            key="ctrl_venue_idx",
-        )
+        cur_v_idx = int(st.session_state.get("ctrl_venue_idx", 23))
+        cur_v_name = VENUES_24[cur_v_idx]
+        with st.expander(f"開催場：{cur_v_idx+1:02d} {cur_v_name}（タップで変更）", expanded=False):
+            v_cols = st.columns(4)
+            for i, v_name in enumerate(VENUES_24):
+                btn_type = "primary" if i == cur_v_idx else "secondary"
+                if v_cols[i % 4].button(v_name, key=f"vbtn_{i}", type=btn_type, use_container_width=True):
+                    st.session_state["ctrl_venue_idx"] = i
+                    save_persistent_store()
+                    st.rerun()
+
+        venue_idx = int(st.session_state.get("ctrl_venue_idx", 23))
         venue = VENUES_24[venue_idx]
-        race_no = c_r.selectbox("R", RACE_OPTIONS, key="ctrl_race_no")
-        wind_dir = c_wd.selectbox("風向", WIND_DIRS, key="ctrl_wind_dir")
+
+        cur_r = st.session_state.get("ctrl_race_no", "〇R")
+        if cur_r not in RACE_OPTIONS:
+            cur_r = "〇R"
+        picked_r = st.pills("R", RACE_OPTIONS, default=cur_r, key="ctrl_race_no_pills")
+        race_no = picked_r if picked_r is not None else cur_r
+        st.session_state["ctrl_race_no"] = race_no
+
+        cur_wd = st.session_state.get("ctrl_wind_dir", "なし")
+        if cur_wd not in WIND_DIRS:
+            cur_wd = "なし"
+        picked_wd = st.pills("風向", WIND_DIRS, default=cur_wd, key="ctrl_wind_dir_pills")
+        wind_dir = picked_wd if picked_wd is not None else cur_wd
+        st.session_state["ctrl_wind_dir"] = wind_dir
+
+        c_ws, c_st = st.columns([1.5, 1.0])
         wind_speed = c_ws.number_input("風速(m)", 0.0, 15.0, step=1.0, key="ctrl_wind_speed")
         stabilizer_enabled = c_st.toggle("安定板", key="ctrl_stabilizer")
 
