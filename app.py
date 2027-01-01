@@ -376,7 +376,6 @@ def optimize_image_for_api(raw_bytes: bytes, mime_type: str) -> tuple[bytes, str
     try:
         img = Image.open(io.BytesIO(raw_bytes))
         img = img.convert("RGB")
-        # 実用ボーダーライン: 長辺1280px / JPEG品質75%
         max_side = 1280
         w, h = img.size
         if max(w, h) > max_side:
@@ -849,38 +848,14 @@ player_memos: dict[str, str] = st.session_state.setdefault("player_memos", {})
 motor_memos: dict[str, str] = st.session_state.setdefault("motor_memos", {})
 odds_map: dict[str, dict[str, float]] = st.session_state.setdefault("odds_map", {})
 
-with st.container(border=True):
-    c_v, c_r, c_wd, c_ws, c_st = st.columns([2.0, 1.0, 1.1, 1.0, 1.0])
-    venue_idx = c_v.selectbox("開催場", range(len(VENUES_24)), format_func=lambda i: f"{i+1:02d} {VENUES_24[i]}", key="ctrl_venue_idx")
-    venue = VENUES_24[venue_idx]
-    race_no = c_r.selectbox("R", RACE_OPTIONS, key="ctrl_race_no")
-    wind_dir = c_wd.selectbox("風向", WIND_DIRS, key="ctrl_wind_dir")
-    wind_speed = c_ws.number_input("風速(m)", 0.0, 15.0, step=1.0, key="ctrl_wind_speed")
-    stabilizer_enabled = c_st.toggle("安定板", key="ctrl_stabilizer")
-
-save_persistent_store()
-
-for waku, dp, dm, ds, dex, dtil, dw, dn, dsr, dreg, dfl, dst, dex_st, dcourse in DEFAULTS:
-    st.session_state.setdefault(f"player_{venue}_{race_no}_{waku}", dp)
-    st.session_state.setdefault(f"motor_{venue}_{race_no}_{waku}", dm)
-    st.session_state.setdefault(f"rank_{venue}_{race_no}_{waku}", infer_motor_rank(merged_master.get((venue, dm))))
-    st.session_state.setdefault(f"style_{venue}_{race_no}_{waku}", ds)
-    st.session_state.setdefault(f"ex_{venue}_{race_no}_{waku}", dex)
-    st.session_state.setdefault(f"tilt_{venue}_{race_no}_{waku}", dtil)
-    st.session_state.setdefault(f"weight_{venue}_{race_no}_{waku}", dw)
-    st.session_state.setdefault(f"nat_{venue}_{race_no}_{waku}", dn)
-    st.session_state.setdefault(f"series_{venue}_{race_no}_{waku}", dsr)
-    st.session_state.setdefault(f"reg_{venue}_{race_no}_{waku}", dreg)
-    st.session_state.setdefault(f"fl_{venue}_{race_no}_{waku}", dfl)
-    st.session_state.setdefault(f"st_{venue}_{race_no}_{waku}", dst)
-    st.session_state.setdefault(f"ex_st_{venue}_{race_no}_{waku}", dex_st)
-    st.session_state.setdefault(f"course_{venue}_{race_no}_{waku}", dcourse)
-
-if not st.session_state.get("current_race"):
-    st.session_state["current_race"] = build_teimemo_race_list([
-        {"waku": w, "player": st.session_state[f"player_{venue}_{race_no}_{w}"], "reg_class": st.session_state[f"reg_{venue}_{race_no}_{w}"]}
-        for w in range(1, 7)
-    ])
+venue_idx = int(st.session_state.get("ctrl_venue_idx", 23))
+venue = VENUES_24[venue_idx]
+race_no = st.session_state.get("ctrl_race_no", "〇R")
+if race_no not in RACE_OPTIONS:
+    race_no = "〇R"
+wind_dir = st.session_state.get("ctrl_wind_dir", "なし")
+wind_speed = float(st.session_state.get("ctrl_wind_speed", 2.0))
+stabilizer_enabled = bool(st.session_state.get("ctrl_stabilizer", False))
 
 tab_pred, tab_entry, tab_choku, tab_motor, tab_odds, tab_links = st.tabs([
     "🏆 予想・買い目",
@@ -891,41 +866,78 @@ tab_pred, tab_entry, tab_choku, tab_motor, tab_odds, tab_links = st.tabs([
     "🔗 公式リンク",
 ])
 
-venue_zenkens = [float(info["zenken_time"]) for (v_k, _), info in motor_details.items() if v_k == venue and info.get("zenken_time") is not None]
-venue_best_zenken = min(venue_zenkens) if venue_zenkens else None
-
-boats = []
-for waku in range(1, 7):
-    p_name = st.session_state[f"player_{venue}_{race_no}_{waku}"]
-    m_no = st.session_state[f"motor_{venue}_{race_no}_{waku}"]
-    md = motor_details.get((venue, m_no), {})
-    m_rate2 = md.get("motor_rate2")
-    if m_rate2 is None and (venue, m_no) in merged_master:
-        m_rate2 = merged_master[(venue, m_no)].get("rate2")
-    boats.append({
-        "waku": waku,
-        "player": p_name,
-        "motor_no": m_no,
-        "motor_rank": st.session_state[f"rank_{venue}_{race_no}_{waku}"],
-        "motor_rate2": m_rate2,
-        "zenken_time": md.get("zenken_time"),
-        "ex_time": st.session_state[f"ex_{venue}_{race_no}_{waku}"],
-        "tilt": st.session_state[f"tilt_{venue}_{race_no}_{waku}"],
-        "weight": st.session_state[f"weight_{venue}_{race_no}_{waku}"],
-        "nat_rate": st.session_state[f"nat_{venue}_{race_no}_{waku}"],
-        "reg_class": st.session_state[f"reg_{venue}_{race_no}_{waku}"],
-        "fl_text": st.session_state[f"fl_{venue}_{race_no}_{waku}"],
-        "avg_st": st.session_state[f"st_{venue}_{race_no}_{waku}"],
-        "ex_st": st.session_state[f"ex_st_{venue}_{race_no}_{waku}"],
-        "course": st.session_state[f"course_{venue}_{race_no}_{waku}"],
-    })
-
-ranked = calc_scores_safe(boats, venue, wind_dir, wind_speed, True, False, stabilizer_enabled, venue_best_zenken)
-upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed, stabilizer_enabled)
-is_upset_zone = upset_prob >= 40.0
-race_odds = odds_map.get(f"{venue}_{race_no}", {})
-
 with tab_pred:
+    with st.container(border=True):
+        c_v, c_r, c_wd, c_ws, c_st = st.columns([2.0, 1.0, 1.1, 1.0, 1.0])
+        venue_idx = c_v.selectbox(
+            "開催場", range(len(VENUES_24)),
+            format_func=lambda i: f"{i+1:02d} {VENUES_24[i]}",
+            key="ctrl_venue_idx",
+        )
+        venue = VENUES_24[venue_idx]
+        race_no = c_r.selectbox("R", RACE_OPTIONS, key="ctrl_race_no")
+        wind_dir = c_wd.selectbox("風向", WIND_DIRS, key="ctrl_wind_dir")
+        wind_speed = c_ws.number_input("風速(m)", 0.0, 15.0, step=1.0, key="ctrl_wind_speed")
+        stabilizer_enabled = c_st.toggle("安定板", key="ctrl_stabilizer")
+
+    save_persistent_store()
+
+    for waku, dp, dm, ds, dex, dtil, dw, dn, dsr, dreg, dfl, dst, dex_st, dcourse in DEFAULTS:
+        st.session_state.setdefault(f"player_{venue}_{race_no}_{waku}", dp)
+        st.session_state.setdefault(f"motor_{venue}_{race_no}_{waku}", dm)
+        st.session_state.setdefault(f"rank_{venue}_{race_no}_{waku}", infer_motor_rank(merged_master.get((venue, dm))))
+        st.session_state.setdefault(f"style_{venue}_{race_no}_{waku}", ds)
+        st.session_state.setdefault(f"ex_{venue}_{race_no}_{waku}", dex)
+        st.session_state.setdefault(f"tilt_{venue}_{race_no}_{waku}", dtil)
+        st.session_state.setdefault(f"weight_{venue}_{race_no}_{waku}", dw)
+        st.session_state.setdefault(f"nat_{venue}_{race_no}_{waku}", dn)
+        st.session_state.setdefault(f"series_{venue}_{race_no}_{waku}", dsr)
+        st.session_state.setdefault(f"reg_{venue}_{race_no}_{waku}", dreg)
+        st.session_state.setdefault(f"fl_{venue}_{race_no}_{waku}", dfl)
+        st.session_state.setdefault(f"st_{venue}_{race_no}_{waku}", dst)
+        st.session_state.setdefault(f"ex_st_{venue}_{race_no}_{waku}", dex_st)
+        st.session_state.setdefault(f"course_{venue}_{race_no}_{waku}", dcourse)
+
+    if not st.session_state.get("current_race"):
+        st.session_state["current_race"] = build_teimemo_race_list([
+            {"waku": w, "player": st.session_state[f"player_{venue}_{race_no}_{w}"], "reg_class": st.session_state[f"reg_{venue}_{race_no}_{w}"]}
+            for w in range(1, 7)
+        ])
+
+    venue_zenkens = [float(info["zenken_time"]) for (v_k, _), info in motor_details.items() if v_k == venue and info.get("zenken_time") is not None]
+    venue_best_zenken = min(venue_zenkens) if venue_zenkens else None
+
+    boats = []
+    for waku in range(1, 7):
+        p_name = st.session_state[f"player_{venue}_{race_no}_{waku}"]
+        m_no = st.session_state[f"motor_{venue}_{race_no}_{waku}"]
+        md = motor_details.get((venue, m_no), {})
+        m_rate2 = md.get("motor_rate2")
+        if m_rate2 is None and (venue, m_no) in merged_master:
+            m_rate2 = merged_master[(venue, m_no)].get("rate2")
+        boats.append({
+            "waku": waku,
+            "player": p_name,
+            "motor_no": m_no,
+            "motor_rank": st.session_state[f"rank_{venue}_{race_no}_{waku}"],
+            "motor_rate2": m_rate2,
+            "zenken_time": md.get("zenken_time"),
+            "ex_time": st.session_state[f"ex_{venue}_{race_no}_{waku}"],
+            "tilt": st.session_state[f"tilt_{venue}_{race_no}_{waku}"],
+            "weight": st.session_state[f"weight_{venue}_{race_no}_{waku}"],
+            "nat_rate": st.session_state[f"nat_{venue}_{race_no}_{waku}"],
+            "reg_class": st.session_state[f"reg_{venue}_{race_no}_{waku}"],
+            "fl_text": st.session_state[f"fl_{venue}_{race_no}_{waku}"],
+            "avg_st": st.session_state[f"st_{venue}_{race_no}_{waku}"],
+            "ex_st": st.session_state[f"ex_st_{venue}_{race_no}_{waku}"],
+            "course": st.session_state[f"course_{venue}_{race_no}_{waku}"],
+        })
+
+    ranked = calc_scores_safe(boats, venue, wind_dir, wind_speed, True, False, stabilizer_enabled, venue_best_zenken)
+    upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed, stabilizer_enabled)
+    is_upset_zone = upset_prob >= 40.0
+    race_odds = odds_map.get(f"{venue}_{race_no}", {})
+
     b_cls = "kb-banner-ana" if is_upset_zone else "kb-banner-honmei"
     stab_txt = " ・ 安定板ON(1〜3C有利)" if stabilizer_enabled else ""
     st.markdown(
