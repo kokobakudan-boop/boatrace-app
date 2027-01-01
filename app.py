@@ -942,12 +942,17 @@ def apply_motor_rows(rows: list[dict], target_venue: str, session_master: dict, 
 
 restore_persistent_store_once()
 
+# ウィジェット生成前に pending_* を反映して Streamlit の State 競合を防ぐ
 if "pending_venue_idx" in st.session_state:
     st.session_state["ctrl_venue_idx"] = st.session_state.pop("pending_venue_idx")
 if "pending_race_no" in st.session_state:
-    st.session_state["ctrl_race_no"] = st.session_state.pop("pending_race_no")
+    pending_r = st.session_state.pop("pending_race_no")
+    if pending_r in RACE_OPTIONS:
+        st.session_state["ctrl_race_no"] = pending_r
 if "pending_wind_dir" in st.session_state:
-    st.session_state["ctrl_wind_dir"] = st.session_state.pop("pending_wind_dir")
+    pending_wd = st.session_state.pop("pending_wind_dir")
+    if pending_wd in WIND_DIRS:
+        st.session_state["ctrl_wind_dir"] = pending_wd
 if "pending_wind_speed" in st.session_state:
     ws_val = parse_float_safe(st.session_state.pop("pending_wind_speed"))
     if ws_val is not None:
@@ -1174,9 +1179,7 @@ with tab_entry:
                 else:
                     if det_v in VENUES_24:
                         v_idx = VENUES_24.index(det_v)
-                        st.session_state["ctrl_venue_idx"] = v_idx
                         st.session_state["pending_venue_idx"] = v_idx
-                    st.session_state["ctrl_race_no"] = tr
                     st.session_state["pending_race_no"] = tr
                     save_persistent_store()
                     st.session_state["entry_ocr_nonce"] = ocr_nonce + 1
@@ -1203,9 +1206,9 @@ with tab_choku:
                     parsed_c = extract_chokuzen_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_choku], api_key)
                 wx = parsed_c.get("weather") or {}
                 ws_val = parse_float_safe(wx.get("wind_speed"))
+                clamped_ws = None
                 if ws_val is not None:
                     clamped_ws = max(0.0, min(15.0, ws_val))
-                    st.session_state["ctrl_wind_speed"] = clamped_ws
                     st.session_state["pending_wind_speed"] = clamped_ws
                 wd_raw = str(wx.get("wind_dir") or "").strip()
                 mapped_wd = None
@@ -1220,16 +1223,15 @@ with tab_choku:
                 elif "右" in wd_raw:
                     mapped_wd = "右横"
                 if mapped_wd is not None:
-                    st.session_state["ctrl_wind_dir"] = mapped_wd
                     st.session_state["pending_wind_dir"] = mapped_wd
                 boats_raw = parsed_c.get("boats") or []
                 cnt = apply_boat_records(boats_raw, venue, race_no, base_master=base_master)
-                if cnt == 0 and ws_val is None and mapped_wd is None:
+                if cnt == 0 and clamped_ws is None and mapped_wd is None:
                     st.error("直前情報を抽出できませんでした。画像枚数や画質を確認してください。")
                 else:
                     save_persistent_store()
                     st.session_state["choku_ocr_nonce"] = choku_nonce + 1
-                    st.session_state["last_choku_msg"] = f"直前反映: {venue} {race_no}（{cnt}艇 / 風向 {mapped_wd or wind_dir} / 風速 {ws_val}）"
+                    st.session_state["last_choku_msg"] = f"直前反映: {venue} {race_no}（{cnt}艇 / 風向 {mapped_wd or wind_dir} / 風速 {clamped_ws if clamped_ws is not None else wind_speed}）"
                     st.rerun()
             except Exception as e:
                 st.error(f"直前情報OCRエラー: {e}")
