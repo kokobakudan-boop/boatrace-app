@@ -9,6 +9,36 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 HTML_PATH = BASE_DIR / "assets" / "teimemo.html"
 MASTER_PATH = BASE_DIR / "data" / "fan2504.txt"
 
+# app.py と同じ永続ストア／ブリッジJSONを探す（pages/ 配下でも確実に拾う）
+STORE_CANDIDATES = [
+    BASE_DIR / ".teimemo_store.json",
+    Path(".teimemo_store.json"),
+    BASE_DIR / "teimemo_bridge_latest.json",
+    Path("teimemo_bridge_latest.json"),
+]
+
+
+def load_shared_race_from_disk() -> tuple[list | None, dict | None]:
+    for p in STORE_CANDIDATES:
+        if not p.exists():
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            race = data.get("current_race")
+            if isinstance(race, list) and len(race) > 0:
+                meta = {
+                    "venue": data.get("venue", ""),
+                    "race_no": data.get("race_no", ""),
+                    "weather": data.get("weather"),
+                    "source": p.name,
+                }
+                return race, meta
+    return None, None
+
+
 st.title("艇メモ (TeiMemo) — 基準値＆節間メモ")
 
 col1, col2, col3 = st.columns([2, 1, 1])
@@ -48,12 +78,25 @@ if not HTML_PATH.exists():
 
 html_text = HTML_PATH.read_text(encoding="utf-8")
 
+# 1. まずセッションを優先、なければ共有JSONから自動復元して常時同期
 current_race = st.session_state.get("current_race")
+shared_meta = None
+if not (isinstance(current_race, list) and len(current_race) > 0):
+    disk_race, shared_meta = load_shared_race_from_disk()
+    if disk_race:
+        current_race = disk_race
+        st.session_state["current_race"] = disk_race
+
 if isinstance(current_race, list) and len(current_race) > 0:
-    st.success(f"出走表連動中：{len(current_race)}艇を自動表示します")
+    src_label = ""
+    if shared_meta and (shared_meta.get("venue") or shared_meta.get("race_no")):
+        src_label = f"（{shared_meta.get('venue','')} {shared_meta.get('race_no','')} / {shared_meta.get('source','')}）"
+    st.success(f"出走表連動中：{len(current_race)}艇を自動表示します{src_label}")
     race_payload = json.dumps(current_race, ensure_ascii=False)
+    meta_payload = json.dumps(shared_meta or {}, ensure_ascii=False)
 else:
     race_payload = "null"
+    meta_payload = "{}"
     st.caption("※ app.py で出走表を読み込むと、ここに6艇が自動表示されます。")
 
 inject_scripts = []
@@ -76,6 +119,10 @@ if uploaded is not None:
               if (data.memos && typeof data.memos === 'object') {{
                 localStorage.setItem('teimemo_notes_v1', JSON.stringify(data.memos));
               }}
+              if (Array.isArray(data.current_race) && data.current_race.length > 0) {{
+                window.__TEIMEMO_CURRENT_RACE__ = data.current_race;
+              }}
+              window.dispatchEvent(new CustomEvent('teimemo:race-updated', {{ detail: data }}));
             }} catch (e) {{ console.error(e); }}
           }})();
         </script>
@@ -86,11 +133,19 @@ if uploaded is not None:
 inject_scripts.append(f"""
 <script>
   window.__TEIMEMO_CURRENT_RACE__ = {race_payload};
+  window.__TEIMEMO_RACE_META__ = {meta_payload};
+  window.dispatchEvent(new CustomEvent('teimemo:race-updated', {{
+    detail: {{
+      current_race: window.__TEIMEMO_CURRENT_RACE__,
+      meta: window.__TEIMEMO_RACE_META__
+    }}
+  }}));
 </script>
 """)
 
-html_text = html_text.replace("</body>", "\n".join(inject_scripts) + "\n</body>")
-
-components.html(html_text, height=int(height_px), scrolling=True)
+if "</body>" in html_text:
+    html_text = html_text.replace("</body>", "\n".join(inject_scripts) + "\n</body>", 1)
+else:
+    html_text = html_text + "\n" + "\n".join(inject_scripts)
 
 components.html(html_text, height=int(height_px), scrolling=True)
