@@ -21,10 +21,6 @@
       --accent-hover: #2dd4bf;
       --warn: #f59e0b;
       --warn-soft: rgba(245, 158, 11, 0.14);
-      --danger: #ef4444;
-      --danger-soft: rgba(239, 68, 68, 0.14);
-      --good: #22c55e;
-      --good-soft: rgba(34, 197, 94, 0.14);
       --radius-lg: 16px;
       --radius-md: 12px;
       --radius-sm: 8px;
@@ -46,7 +42,6 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
-    /* 艇色（1:白 / 2:黒 / 3:赤 / 4:青 / 5:黄 / 6:緑） */
     .boat-1 { background: #F8FAFC; color: #0F172A; border: 1px solid #CBD5E1; }
     .boat-2 { background: #111827; color: #F8FAFC; border: 1px solid #475569; }
     .boat-3 { background: #EF4444; color: #FFFFFF; border: 1px solid #F87171; }
@@ -138,15 +133,13 @@
     .racer-name { font-size: 18px; font-weight: 700; margin-top: 2px; }
     .racer-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
-    .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
     .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
     .badge-a1 { background: rgba(20, 184, 166, 0.2); color: #5eead4; border: 1px solid rgba(20, 184, 166, 0.4); }
     .badge-a2 { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
     .badge-b1 { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
     .badge-b2 { background: rgba(100, 116, 139, 0.16); color: #94a3b8; border: 1px solid rgba(100, 116, 139, 0.3); }
     .badge-warn { background: var(--warn-soft); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
-    .badge-good { background: var(--good-soft); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.4); }
-    .badge-danger { background: var(--danger-soft); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); }
 
     .stats-row {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
@@ -211,11 +204,12 @@
         <div class="brand-icon">艇</div>
         <div>
           <h1>艇メモ (TeiMemo)</h1>
-          <p>期替わり基準マスタ × 節間メモ・ギャップ検知ワークスペース</p>
+          <p>期替わり基準マスタ × 節間メモ・出走表連動ワークスペース</p>
         </div>
       </div>
       <div class="top-actions">
         <span class="pill-badge">適用期:<strong id="periodLabel" class="tabular">202504</strong></span>
+        <button class="btn" id="btnToggleRaceMode" type="button">出走表モード: ON</button>
         <button class="btn" id="btnExportJson" type="button">JSON書き出し</button>
         <label class="btn btn-primary" for="fileInput" style="display:inline-flex;align-items:center;">fan*.txt 読込</label>
         <input id="fileInput" type="file" accept=".txt,.json" class="hidden" />
@@ -229,7 +223,7 @@
     </nav>
 
     <section class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-label">登録選手数</div><div class="kpi-value tabular" id="kpiTotal">0</div><div class="kpi-sub">ローカル保存済マスタ</div></div>
+      <div class="kpi-card"><div class="kpi-label">表示対象選手</div><div class="kpi-value tabular" id="kpiTotal">0</div><div class="kpi-sub">マスタ／出走表連動</div></div>
       <div class="kpi-card"><div class="kpi-label">平均勝率 (出走有)</div><div class="kpi-value tabular" id="kpiAvgWin">0.00</div><div class="kpi-sub">母数0を除外して集計</div></div>
       <div class="kpi-card"><div class="kpi-label">出走回数 0</div><div class="kpi-value tabular" id="kpiZeroCount" style="color:var(--warn);">0</div><div class="kpi-sub">復帰明け・要確認フラグ</div></div>
       <div class="kpi-card"><div class="kpi-label">節間メモ登録済</div><div class="kpi-value tabular" id="kpiMemoCount" style="color:var(--accent);">0</div><div class="kpi-sub">ギャップ判定対象</div></div>
@@ -247,9 +241,9 @@
           <option value="">すべての級別</option><option value="A1">A1</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option>
         </select>
         <select id="sortSelect" class="select">
-          <option value="winRateDesc">勝率が高い順</option><option value="regAsc">登録番号順</option><option value="c1Desc">1コース勝率順</option>
+          <option value="frameAsc">枠番順 (1〜6)</option><option value="winRateDesc">勝率が高い順</option><option value="regAsc">登録番号順</option><option value="c1Desc">1コース勝率順</option>
         </select>
-        <label class="toggle-label"><input id="hideZeroToggle" type="checkbox" checked />出走0を別枠に隔離</label>
+        <label class="toggle-label"><input id="hideZeroToggle" type="checkbox" />出走0を別枠に隔離</label>
       </div>
       <div id="racerGrid" class="racer-grid"></div>
     </main>
@@ -321,7 +315,15 @@
       { name: "丸亀", area: "四国", c1Hint: "ナイター潮位", note: "潮位変化で回り足に差が出やすい。" },
       { name: "鳴門", area: "四国", c1Hint: "センター警戒", note: "2・3・4コースの差し・まくり差し注意。" }
     ];
-    let state = { period: "202504", racers: [], memos: {}, selectedReg: null };
+
+    let state = {
+      period: "202504",
+      racers: [],
+      memos: {},
+      selectedReg: null,
+      currentRace: Array.isArray(window.__TEIMEMO_CURRENT_RACE__) ? window.__TEIMEMO_CURRENT_RACE__ : null,
+      raceMode: Array.isArray(window.__TEIMEMO_CURRENT_RACE__) && window.__TEIMEMO_CURRENT_RACE__.length > 0
+    };
 
     function loadState() {
       try {
@@ -358,15 +360,39 @@
       return { period, racers };
     }
 
+    function getMergedRacers() {
+      const masterMap = new Map(state.racers.map(r => [String(r.reg), r]));
+      if (!state.raceMode || !state.currentRace) return state.racers.map(r => ({ ...r }));
+
+      return state.currentRace.map((entry, i) => {
+        const reg = String(entry.reg || "").trim();
+        const frame = Number(entry.frame || i + 1);
+        const base = masterMap.get(reg);
+        if (base) return { ...base, frame };
+        return {
+          reg: reg || String(1000 + i),
+          name: entry.name || `選手 ${reg}`,
+          branch: entry.branch || "未登録",
+          klass: entry.klass || "B1",
+          term: entry.term || 0,
+          starts: 0,
+          winRate: 0.0,
+          rate2: 0.0,
+          courses: [0, 0, 0, 0, 0, 0],
+          frame
+        };
+      });
+    }
+
     function classBadge(k) { return `<span class="badge badge-${(k || "B1").toLowerCase()}">${k}</span>`; }
 
-    function renderKPIs() {
-      const zeros = state.racers.filter(r => r.starts === 0).length;
-      const active = state.racers.filter(r => r.starts > 0);
+    function renderKPIs(list) {
+      const zeros = list.filter(r => r.starts === 0).length;
+      const active = list.filter(r => r.starts > 0);
       const avgWin = active.length ? active.reduce((a, b) => a + b.winRate, 0) / active.length : 0;
       const memos = Object.keys(state.memos).filter(k => state.memos[k].note || state.memos[k].liveWin !== "").length;
       document.getElementById("periodLabel").textContent = state.period;
-      document.getElementById("kpiTotal").textContent = state.racers.length;
+      document.getElementById("kpiTotal").textContent = list.length;
       document.getElementById("kpiAvgWin").textContent = avgWin.toFixed(2);
       document.getElementById("kpiZeroCount").textContent = zeros;
       document.getElementById("kpiMemoCount").textContent = memos;
@@ -383,6 +409,7 @@
     function buildCardHTML(r) {
       const isZero = r.starts === 0;
       const memo = state.memos[r.reg]?.note || "";
+      const frameBadge = r.frame ? `<span class="badge boat-${r.frame}">${r.frame}号艇</span>` : "";
       const miniCourses = r.courses.map((val, idx) => {
         const c = idx + 1;
         const h = Math.max(4, Math.min(32, Math.round((val / 10) * 32)));
@@ -392,7 +419,7 @@
         <article class="racer-card ${isZero ? "is-zero" : ""}" data-reg="${r.reg}">
           <div class="card-head">
             <div><div class="racer-reg tabular">#${r.reg}</div><div class="racer-name">${r.name}</div><div class="racer-meta">${r.branch}支部</div></div>
-            <div class="badges">${classBadge(r.klass)}${isZero ? `<span class="badge badge-warn">出走0</span>` : ""}</div>
+            <div class="badges">${frameBadge}${classBadge(r.klass)}${isZero ? `<span class="badge badge-warn">出走0</span>` : ""}</div>
           </div>
           <div class="stats-row">
             <div><div class="stat-label">基準勝率</div><div class="stat-val tabular">${r.winRate.toFixed(2)}</div></div>
@@ -410,13 +437,32 @@
       const klass = document.getElementById("classFilter").value;
       const sort = document.getElementById("sortSelect").value;
       const hideZero = document.getElementById("hideZeroToggle").checked;
-      let list = state.racers.filter(r => (!hideZero || r.starts > 0) && (!branch || r.branch === branch) && (!klass || r.klass === klass) && (!q || `${r.reg} ${r.name} ${r.branch}`.toLowerCase().includes(q)));
-      if (sort === "winRateDesc") list.sort((a, b) => b.winRate - a.winRate);
+
+      const btnRace = document.getElementById("btnToggleRaceMode");
+      if (state.currentRace && state.currentRace.length) {
+        btnRace.textContent = state.raceMode ? "出走表モード: ON (6艇)" : "出走表モード: OFF (全選手)";
+      } else {
+        btnRace.textContent = "出走表データなし";
+      }
+
+      let list = getMergedRacers().filter(r =>
+        (!hideZero || r.starts > 0) &&
+        (!branch || r.branch === branch) &&
+        (!klass || r.klass === klass) &&
+        (!q || `${r.reg} ${r.name} ${r.branch}`.toLowerCase().includes(q))
+      );
+
+      if (sort === "frameAsc") list.sort((a, b) => (a.frame || 99) - (b.frame || 99) || b.winRate - a.winRate);
+      else if (sort === "winRateDesc") list.sort((a, b) => b.winRate - a.winRate);
       else if (sort === "regAsc") list.sort((a, b) => Number(a.reg) - Number(b.reg));
-      else list.sort((a, b) => (b.courses[0] || 0) - (a.courses[0] || 0));
+      else if (sort === "c1Desc") list.sort((a, b) => (b.courses[0] || 0) - (a.courses[0] || 0));
+
+      renderKPIs(list);
       document.getElementById("racerGrid").innerHTML = list.length ? list.map(buildCardHTML).join("") : `<div class="empty-state">条件に一致する選手がいません。</div>`;
-      const zeroList = state.racers.filter(r => r.starts === 0);
+
+      const zeroList = getMergedRacers().filter(r => r.starts === 0);
       document.getElementById("zeroGrid").innerHTML = zeroList.length ? zeroList.map(buildCardHTML).join("") : `<div class="empty-state">出走0はありません。</div>`;
+
       document.querySelectorAll(".racer-card").forEach(el => el.addEventListener("click", () => openDrawer(el.dataset.reg)));
     }
 
@@ -425,10 +471,10 @@
     }
 
     function openDrawer(reg) {
-      const r = state.racers.find(x => x.reg === reg); if (!r) return;
+      const r = getMergedRacers().find(x => x.reg === reg); if (!r) return;
       state.selectedReg = reg;
       document.getElementById("dReg").textContent = `#${r.reg} / 適用期 ${state.period}`;
-      document.getElementById("dName").textContent = r.name;
+      document.getElementById("dName").textContent = (r.frame ? `${r.frame}号艇 ` : "") + r.name;
       document.getElementById("dMeta").textContent = `${r.branch}支部 ・ ${r.klass}`;
       document.getElementById("dWin").textContent = r.winRate.toFixed(2);
       document.getElementById("dRate2").textContent = `${r.rate2.toFixed(1)}%`;
@@ -454,6 +500,12 @@
 
     function closeDrawer() { document.getElementById("drawerBackdrop").classList.remove("open"); state.selectedReg = null; }
 
+    document.getElementById("btnToggleRaceMode").addEventListener("click", () => {
+      if (!state.currentRace || !state.currentRace.length) return;
+      state.raceMode = !state.raceMode;
+      renderRacers();
+    });
+
     document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
@@ -470,16 +522,16 @@
 
     document.getElementById("drawerClose").addEventListener("click", closeDrawer);
     document.getElementById("drawerBackdrop").addEventListener("click", e => { if (e.target.id === "drawerBackdrop") closeDrawer(); });
-    document.getElementById("dLiveWin").addEventListener("input", e => { const r = state.racers.find(x => x.reg === state.selectedReg); if (r) updateGapBox(r, e.target.value); });
+    document.getElementById("dLiveWin").addEventListener("input", e => { const r = getMergedRacers().find(x => x.reg === state.selectedReg); if (r) updateGapBox(r, e.target.value); });
     document.getElementById("btnSaveMemo").addEventListener("click", () => {
       if (!state.selectedReg) return;
       state.memos[state.selectedReg] = { liveWin: document.getElementById("dLiveWin").value, note: document.getElementById("dMemo").value.trim() };
-      saveMemos(); renderKPIs(); renderRacers(); closeDrawer();
+      saveMemos(); renderRacers(); closeDrawer();
     });
     document.getElementById("btnClearMemo").addEventListener("click", () => {
       if (!state.selectedReg) return;
       delete state.memos[state.selectedReg];
-      saveMemos(); renderKPIs(); renderRacers(); closeDrawer();
+      saveMemos(); renderRacers(); closeDrawer();
     });
     document.getElementById("btnExportJson").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify({ period: state.period, racers: state.racers, memos: state.memos }, null, 2)], { type: "application/json" });
@@ -496,7 +548,7 @@
         const parsed = parseFanText(text);
         if (parsed.racers.length) { state.period = parsed.period; state.racers = parsed.racers; }
       }
-      saveMaster(); saveMemos(); populateBranches(); renderKPIs(); renderRacers();
+      saveMaster(); saveMemos(); populateBranches(); renderRacers();
     }
 
     document.getElementById("fileInput").addEventListener("change", e => handleFile(e.target.files[0]));
@@ -505,7 +557,8 @@
     dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
     dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("dragover"); handleFile(e.dataTransfer.files[0]); });
 
-    loadState(); populateBranches(); renderKPIs(); renderVenues(); renderRacers();
+    loadState(); populateBranches(); renderVenues(); renderRacers();
   </script>
 </body>
+</html>
 </html>
