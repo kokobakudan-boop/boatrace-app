@@ -604,7 +604,7 @@ def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) 
         '    "water_temp": "7.0℃" or null,\n'
         '    "wave_height": "1cm" or null,\n'
         '    "arrow": "↑" or "↓" or "←" or "→" or null\n'
-        "  },\n"
+        '  },\n'
         '  "boats": [\n'
         '    {"waku": 1, "weight": 53.7, "ex_time": 6.72, "tilt": 0.0, "course": 1, "ex_st": "F.01"}\n'
         "  ]\n"
@@ -1090,16 +1090,6 @@ ranked = calc_scores_safe(
 )
 upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed, stabilizer_enabled)
 is_upset_zone = upset_prob >= 40.0
-b_cls = "kb-b-ana" if is_upset_zone else "kb-b-honmei"
-box_cls = "kb-ana" if is_upset_zone else "kb-honmei"
-stab_badge = "<span class='kb-badge' style='background:#0F766E;color:#fff;margin-right:8px;'>安定板補正ON（1〜3C有利）</span>" if stabilizer_enabled else ""
-st.markdown(
-    f"<div class='{box_cls}'><span class='kb-badge {b_cls}'>{race_label}（穴確率 {upset_prob:.0f}%）</span>"
-    f"{stab_badge}<span style='font-weight:800;'>{race_reason}</span>"
-    f"<div style='margin-top:5px;font-size:13px;'>💡 {scenario}</div></div>",
-    unsafe_allow_html=True,
-)
-
 
 if _logic_judge_race_type is not None:
     try:
@@ -1121,9 +1111,13 @@ else:
 with tab_pred:
     b_cls = "kb-b-ana" if is_upset_zone else "kb-b-honmei"
     box_cls = "kb-ana" if is_upset_zone else "kb-honmei"
+    stab_badge = (
+        "<span class='kb-badge' style='background:#0F766E;color:#fff;margin-right:8px;'>安定板補正ON（1〜3C有利）</span>"
+        if stabilizer_enabled else ""
+    )
     st.markdown(
         f"<div class='{box_cls}'><span class='kb-badge {b_cls}'>{race_label}（穴確率 {upset_prob:.0f}%）</span>"
-        f"<span style='font-weight:800;'>{race_reason}</span>"
+        f"{stab_badge}<span style='font-weight:800;'>{race_reason}</span>"
         f"<div style='margin-top:5px;font-size:13px;'>💡 {scenario}</div></div>",
         unsafe_allow_html=True,
     )
