@@ -514,8 +514,54 @@ def calc_upset_probability(ranked: list[dict], venue: str, wind_dir: str, wind_s
     return round(max(5.0, min(92.0, prob)), 1)
 
 
+def build_main_bets_exact(ranked: list[dict], points: int) -> tuple[list[str], str]:
+    points = max(4, min(6, int(points)))
+    top = [int(b["waku"]) for b in ranked[:4]]
+    if len(top) < 4:
+        top = [1, 2, 3, 4]
+    w1, w2, w3, w4 = top[0], top[1], top[2], top[3]
+    candidates, seen = [], set()
+
+    def add(combo):
+        a, b, c = combo
+        if len({a, b, c}) < 3:
+            return
+        k = f"{a}-{b}-{c}"
+        if k not in seen:
+            seen.add(k)
+            candidates.append(k)
+
+    for c in [(w1, w2, w3), (w1, w3, w2), (w1, w2, w4), (w1, w4, w2), (w1, w3, w4), (w2, w1, w3), (w3, w1, w2), (w2, w3, w1)]:
+        add(c)
+    if w1 != 1:
+        add((1, w1, w2))
+        add((w1, 1, w2))
+
+    selected = candidates[:points]
+    f1 = "".join(map(str, sorted({int(x.split("-")[0]) for x in selected})))
+    f2 = "".join(map(str, sorted({int(x.split("-")[1]) for x in selected})))
+    f3 = "".join(map(str, sorted({int(x.split("-")[2]) for x in selected})))
+    return selected, f"{f1}-{f2}-{f3}"
+
+
+def build_upset_bets_unlimited(ranked: list[dict]) -> list[str]:
+    by_score = [int(b["waku"]) for b in ranked]
+    outsiders = [w for w in by_score if w >= 3] or [3, 4, 5, 6]
+    axis_pool = outsiders[:3]
+    partner_pool = by_score[:5]
+    bets, seen = [], set()
+    for a, b, c in itertools.permutations(partner_pool, 3):
+        if a in axis_pool and (b in axis_pool or c in axis_pool or a >= 4):
+            k = f"{a}-{b}-{c}"
+            if k not in seen:
+                seen.add(k)
+                bets.append(k)
+        if len(bets) >= 18:
+            break
+    return bets
+
+
 def summarize_formations(bets: list[str]) -> list[str]:
-    """バラバラの買い目リストを1着ごとのフォーメーション表記（例: 3-2456-2456）にまとめる"""
     grouped: dict[int, tuple[set[int], set[int]]] = {}
     for combo in bets:
         parts = combo.split("-")
@@ -535,7 +581,6 @@ def summarize_formations(bets: list[str]) -> list[str]:
 
 
 def evaluate_bet_chip_style(combo: str, idx: int, total_bets: int, race_odds: dict[str, float]) -> tuple[str, str]:
-    """(CSSクラス, 表示用オッズ文字) を返す"""
     odds = race_odds.get(combo)
     if odds is None:
         return ("bet-chip-strong" if idx == 0 else "bet-chip", "")
@@ -560,6 +605,7 @@ def render_bet_chips(bets: list[str], race_odds: dict[str, float]) -> str:
         odds_html = f'<span class="bet-odds">{odds_txt}</span>' if odds_txt else ""
         chips.append(f'<span class="bet-chip {css_cls}">{combo}{odds_html}</span>')
     return f'<div class="bet-chip-wrap">{"".join(chips)}</div>'
+
 
 def get_gemini_api_key() -> str:
     try:
@@ -791,7 +837,7 @@ if "pending_wind_speed" in st.session_state:
 
 st.markdown(
     '<div class="kb-hero"><div class="kb-hero-title">艇メモ（締切直前オッズOCR・R自動反映版）</div>'
-    '<div class="kb-hero-desc">オッズスクショOCR・出走表R常時ON・オッズ連動で勝負度ダウン表示</div></div>',
+    '<div class="kb-hero-desc">バラ買い目＋フォーメーションまとめ・本命/穴切替・オッズ連動勝負度表示</div></div>',
     unsafe_allow_html=True,
 )
 
@@ -912,37 +958,6 @@ with tab_pred:
         forms = summarize_formations(ana_bets)
         st.markdown(
             f'<div class="form-box">フォーメーション: {" ／ ".join(forms)}</div>',
-            unsafe_allow_html=True,
-        )
-
-    st.markdown("#### 6艇スコア（枠色連動）")
-    for idx, b in enumerate(ranked, start=1):
-        w = b["waku"]
-        bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
-        mr = f" {b['motor_rate2']:.1f}%" if b.get("motor_rate2") is not None else ""
-        st.markdown(
-            f'<div class="kb-boat-card"><div style="display:flex;align-items:center;gap:10px;">'
-            f'<span class="kb-waku" style="background:{bg};color:{fg};">{w}</span>'
-            f'<div><b>{idx}. {b["player"]}</b> <span class="kb-chip">{b["reg_class"]}</span>'
-            f'<span class="kb-chip">機{b["motor_no"]}({b["motor_rank"]}{mr})</span>'
-            f'<span class="kb-chip">展{b["ex_time"]:.2f}</span><span class="kb-chip">ST {b["ex_st"]}</span></div></div>'
-            f'<div class="kb-score">{b["score"]:.1f}</div></div>',
-            unsafe_allow_html=True,
-        )
-
-    st.markdown("#### 買い目（4〜6点切替・オッズ連動で勝負度調整）")
-    t4, t5, t6 = st.tabs(["4点", "5点", "6点"])
-    for tab_box, pts in [(t4, 4), (t5, 5), (t6, 6)]:
-        with tab_box:
-            bets, form_str = build_main_bets_exact(ranked, pts)
-            st.caption(f"フォーメーション目安: {form_str} / ¥{len(bets)*100:,}（破線グレー＝オッズ安めで勝負度↓）")
-            st.markdown(render_bet_chips(bets, race_odds), unsafe_allow_html=True)
-
-    force_ana = st.checkbox("穴買い目を表示", value=False, key=f"force_ana_{venue}_{race_no}")
-    if is_upset_zone or force_ana:
-        ana_bets = build_upset_bets_unlimited(ranked)
-        st.markdown(
-            f'<div class="ana-box"><b>🔥 穴・大穴（点数制限なし）</b>{render_bet_chips(ana_bets, race_odds)}</div>',
             unsafe_allow_html=True,
         )
 
