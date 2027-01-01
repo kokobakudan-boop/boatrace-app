@@ -642,30 +642,46 @@ with tab_entry:
                 "Gemini APIキー（Secrets未設定時のみ）",
                 type="password",
                 key="runtime_gemini_api_key",
-            )
-        if st.button("スクショから出走表を自動反映", type="primary", key=f"btn_entry_ocr_{venue}_{race_no}"):
-            api_key = get_gemini_api_key()
-            if not up_entry_imgs:
-                st.warning("スクショ画像を1枚以上選択してください。")
-            elif not api_key:
-                st.warning("Streamlit Secrets に GEMINI_API_KEY を設定するか、上の入力欄にキーを入れてください。")
-            else:
-                try:
-                    with st.spinner("出走表を解析中（最大90秒）..."):
-                        img_payload = [(f.getvalue(), f.type or "image/png") for f in up_entry_imgs]
-                        parsed_e = extract_entry_from_images(img_payload, api_key)
+if st.button("スクショから出走表を自動反映", type="primary", key=f"btn_entry_ocr_{venue}_{race_no}"):
+                api_key = get_gemini_api_key()
+                if not up_entry_imgs:
+                    st.warning("スクショ画像を1枚以上選択してください。")
+                elif not api_key:
+                    st.warning("Streamlit Secrets に GEMINI_API_KEY を設定するか、上の入力欄にキーを入れてください。")
+                else:
+                    try:
+                        with st.spinner("出走表を解析中（最大90秒）..."):
+                            img_payload = [(f.getvalue(), f.type or "image/png") for f in up_entry_imgs]
+                            parsed_e = extract_entry_from_images(img_payload, api_key)
 
-                    det_v = normalize_venue_name(parsed_e.get("venue", ""))
-                    det_r = str(parsed_e.get("race_no") or "").strip().upper()
-                    target_v = det_v if (auto_sw_entry and det_v in VENUES_24) else venue
-                    target_r = det_r if (auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
+                        det_v = normalize_venue_name(parsed_e.get("venue", ""))
+                        det_r = str(parsed_e.get("race_no") or "").strip().upper()
+                        target_v = det_v if (auto_sw_entry and det_v in VENUES_24) else venue
+                        target_r = det_r if (auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
 
-                    if auto_sw_entry and det_v in VENUES_24:
-                        st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
-                    if auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]:
-                        st.session_state["pending_race_no"] = det_r
+                        if auto_sw_entry and det_v in VENUES_24:
+                            st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
+                        if auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]:
+                            st.session_state["pending_race_no"] = det_r
 
-                    boat_recs = parsed_e.get("boats") or []
+                        boat_recs = parsed_e.get("boats") or []
+                        cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
+
+                        st.session_state["current_race"] = [
+                            {
+                                "frame": int(b.get("frame") or b.get("boat") or b.get("waku") or (i + 1)),
+                                "reg": str(b.get("reg") or b.get("reg_no") or b.get("toban") or b.get("racer_id") or "").strip(),
+                                "name": str(b.get("name") or b.get("racer_name") or b.get("player_name") or "").strip(),
+                                "branch": str(b.get("branch") or "").strip(),
+                                "klass": str(b.get("klass") or b.get("class") or b.get("grade") or "").strip(),
+                            }
+                            for i, b in enumerate(boat_recs[:6])
+                        ]
+
+                        st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"出走表解析エラー: {e}")
                     cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
                     st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
                     st.rerun()
