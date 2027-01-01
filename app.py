@@ -172,6 +172,20 @@ st.markdown(
 )
 
 
+def parse_float_safe(raw) -> float | None:
+    if raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    m = re.search(r"(-?\d+(?:\.\d+)?)", str(raw).strip())
+    if not m:
+        return None
+    try:
+        return float(m.group(1))
+    except ValueError:
+        return None
+
+
 def norm_player_key(name: str) -> str:
     return str(name or "").replace(" ", "").replace("\u3000", "").strip()
 
@@ -339,7 +353,8 @@ def restore_persistent_store_once() -> None:
     saved_r = data.get("race_no", "〇R")
     st.session_state.setdefault("ctrl_race_no", saved_r if saved_r in RACE_OPTIONS else "〇R")
     st.session_state.setdefault("ctrl_wind_dir", data.get("wind_dir", "なし"))
-    st.session_state.setdefault("ctrl_wind_speed", float(data.get("wind_speed", 2.0)))
+    ws = parse_float_safe(data.get("wind_speed"))
+    st.session_state.setdefault("ctrl_wind_speed", ws if ws is not None else 2.0)
     st.session_state.setdefault("ctrl_stabilizer", bool(data.get("stabilizer", False)))
     if data.get("current_race"):
         st.session_state.setdefault("current_race", data["current_race"])
@@ -670,7 +685,8 @@ def extract_entry_from_images(images: list[tuple[bytes, str]], api_key: str) -> 
 
 def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
-        "競艇の直前情報スクショ（複数枚可）から気象と1〜6号艇をJSONのみで抽出。"
+        "競艇の直前情報・展示情報スクショ（複数枚可）から気象と1〜6号艇をJSONのみで抽出。"
+        "wind_speedは単位なしの数値のみ（例: 5）、wind_dirは なし/向かい/追い/左横/右横 のいずれか。"
         'スキーマ: {"weather":{"time_label":null,"wind_dir":null,"wind_speed":null,"air_temp":null,"weather":null,"water_temp":null,"wave_height":null,"arrow":null},'
         '"boats":[{"waku":1,"weight":53.7,"ex_time":6.72,"tilt":0.0,"course":1,"ex_st":"F.01"}]}'
     )
@@ -699,11 +715,8 @@ def apply_odds_records(records: list[dict], target_odds: dict[str, float]) -> in
         combo = normalize_combo_key(str(rec.get("combo") or ""))
         if not combo:
             continue
-        try:
-            val = float(rec.get("odds"))
-        except (TypeError, ValueError):
-            continue
-        if val > 0:
+        val = parse_float_safe(rec.get("odds"))
+        if val is not None and val > 0:
             target_odds[combo] = val
             applied += 1
     save_persistent_store()
@@ -715,7 +728,7 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
     motor_memos = st.session_state.setdefault("motor_memos", {})
     motor_details = st.session_state.setdefault("motor_details", {})
     applied = 0
-    for rec in records:
+    for rec in records or []:
         try:
             w = int(rec.get("waku", 0))
         except (TypeError, ValueError):
@@ -734,8 +747,8 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
             try:
                 m_no = int(rec["motor_no"])
                 st.session_state[f"motor_{target_venue}_{target_race}_{w}"] = m_no
-                if rec.get("motor_rate2") is not None:
-                    r2 = float(rec["motor_rate2"])
+                r2 = parse_float_safe(rec.get("motor_rate2"))
+                if r2 is not None:
                     existing = motor_details.get((target_venue, m_no), {})
                     if existing.get("motor_rate2") is None:
                         motor_details[(target_venue, m_no)] = {
@@ -768,10 +781,12 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
         ]:
             val = rec.get(field)
             if val is not None and str(val).strip() != "":
-                try:
-                    st.session_state[f"{prefix}_{target_venue}_{target_race}_{w}"] = caster(val)
-                except (TypeError, ValueError):
-                    pass
+                parsed_num = parse_float_safe(val)
+                if parsed_num is not None:
+                    try:
+                        st.session_state[f"{prefix}_{target_venue}_{target_race}_{w}"] = caster(parsed_num)
+                    except (TypeError, ValueError):
+                        pass
         applied += 1
 
     sync_boats = []
@@ -788,21 +803,13 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
 
 def apply_motor_rows(rows: list[dict], target_venue: str, session_master: dict, motor_details: dict) -> int:
     applied = 0
-    for r in rows:
+    for r in rows or []:
         try:
             m_no = int(r.get("motor_no"))
         except (TypeError, ValueError):
             continue
-        r2_raw = r.get("motor_rate2")
-        try:
-            r2 = float(r2_raw) if r2_raw is not None and str(r2_raw).strip() != "" else None
-        except (TypeError, ValueError):
-            r2 = None
-        zk_raw = r.get("zenken_time")
-        try:
-            zk = float(zk_raw) if zk_raw is not None and str(zk_raw).strip() != "" else None
-        except (TypeError, ValueError):
-            zk = None
+        r2 = parse_float_safe(r.get("motor_rate2"))
+        zk = parse_float_safe(r.get("zenken_time"))
 
         rank_val = rank_from_rate2(r2 if r2 is not None else 35.0)
         existing = motor_details.get((target_venue, m_no), {})
@@ -832,7 +839,9 @@ if "pending_race_no" in st.session_state:
 if "pending_wind_dir" in st.session_state:
     st.session_state["ctrl_wind_dir"] = st.session_state.pop("pending_wind_dir")
 if "pending_wind_speed" in st.session_state:
-    st.session_state["ctrl_wind_speed"] = st.session_state.pop("pending_wind_speed")
+    ws_val = parse_float_safe(st.session_state.pop("pending_wind_speed"))
+    if ws_val is not None:
+        st.session_state["ctrl_wind_speed"] = max(0.0, min(15.0, ws_val))
 
 st.markdown(
     '<div class="kb-hero"><div class="kb-hero-title">艇メモ（締切直前オッズOCR・R自動反映版）</div>'
@@ -854,7 +863,7 @@ race_no = st.session_state.get("ctrl_race_no", "〇R")
 if race_no not in RACE_OPTIONS:
     race_no = "〇R"
 wind_dir = st.session_state.get("ctrl_wind_dir", "なし")
-wind_speed = float(st.session_state.get("ctrl_wind_speed", 2.0))
+wind_speed = float(parse_float_safe(st.session_state.get("ctrl_wind_speed")) or 2.0)
 stabilizer_enabled = bool(st.session_state.get("ctrl_stabilizer", False))
 
 tab_pred, tab_entry, tab_choku, tab_motor, tab_odds, tab_links = st.tabs([
@@ -1046,12 +1055,20 @@ with tab_choku:
             with st.spinner(f"{len(up_choku)}枚を解析中..."):
                 parsed_c = extract_chokuzen_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_choku], api_key)
             wx = parsed_c.get("weather") or {}
-            if wx.get("wind_speed") is not None:
-                m_ws = re.search(r"(\d+(?:\.\d+)?)", str(wx["wind_speed"]))
-                if m_ws:
-                    st.session_state["pending_wind_speed"] = float(m_ws.group(1))
-            if wx.get("wind_dir") in WIND_DIRS:
-                st.session_state["pending_wind_dir"] = wx["wind_dir"]
+            ws_val = parse_float_safe(wx.get("wind_speed"))
+            if ws_val is not None:
+                st.session_state["pending_wind_speed"] = max(0.0, min(15.0, ws_val))
+            wd_raw = str(wx.get("wind_dir") or "").strip()
+            if wd_raw in WIND_DIRS:
+                st.session_state["pending_wind_dir"] = wd_raw
+            elif "向" in wd_raw:
+                st.session_state["pending_wind_dir"] = "向かい"
+            elif "追" in wd_raw:
+                st.session_state["pending_wind_dir"] = "追い"
+            elif "左" in wd_raw:
+                st.session_state["pending_wind_dir"] = "左横"
+            elif "右" in wd_raw:
+                st.session_state["pending_wind_dir"] = "右横"
             cnt = apply_boat_records(parsed_c.get("boats") or [], venue, race_no)
             st.session_state["choku_ocr_nonce"] = choku_nonce + 1
             st.success(f"{cnt}艇の直前情報を反映しました。")
