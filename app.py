@@ -894,14 +894,24 @@ with tab_pred:
         cur_r = st.session_state.get("ctrl_race_no", "〇R")
         if cur_r not in RACE_OPTIONS:
             cur_r = "〇R"
-        picked_r = st.pills("R", RACE_OPTIONS, default=cur_r, key="ctrl_race_no_pills")
+        picked_r = st.pills(
+            "R",
+            RACE_OPTIONS,
+            default=cur_r,
+            key=f"ctrl_race_no_pills_{venue}_{cur_r}",
+        )
         race_no = picked_r if picked_r is not None else cur_r
         st.session_state["ctrl_race_no"] = race_no
 
         cur_wd = st.session_state.get("ctrl_wind_dir", "なし")
         if cur_wd not in WIND_DIRS:
             cur_wd = "なし"
-        picked_wd = st.pills("風向", WIND_DIRS, default=cur_wd, key="ctrl_wind_dir_pills")
+        picked_wd = st.pills(
+            "風向",
+            WIND_DIRS,
+            default=cur_wd,
+            key=f"ctrl_wind_dir_pills_{venue}_{race_no}_{cur_wd}",
+        )
         wind_dir = picked_wd if picked_wd is not None else cur_wd
         st.session_state["ctrl_wind_dir"] = wind_dir
 
@@ -1043,8 +1053,12 @@ with tab_entry:
                     st.error(f"艇データを抽出できませんでした（検出: {tv} {tr}）。別の画像かAPIキーを確認してください。")
                 else:
                     if det_v in VENUES_24:
-                        st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
+                        v_idx = VENUES_24.index(det_v)
+                        st.session_state["ctrl_venue_idx"] = v_idx
+                        st.session_state["pending_venue_idx"] = v_idx
+                    st.session_state["ctrl_race_no"] = tr
                     st.session_state["pending_race_no"] = tr
+                    save_persistent_store()
                     st.session_state["entry_ocr_nonce"] = ocr_nonce + 1
                     st.session_state["last_ocr_msg"] = f"出走表反映: {tv} {tr}（{cnt}艇）"
                     st.rerun()
@@ -1070,23 +1084,30 @@ with tab_choku:
                 wx = parsed_c.get("weather") or {}
                 ws_val = parse_float_safe(wx.get("wind_speed"))
                 if ws_val is not None:
-                    st.session_state["pending_wind_speed"] = max(0.0, min(15.0, ws_val))
+                    clamped_ws = max(0.0, min(15.0, ws_val))
+                    st.session_state["ctrl_wind_speed"] = clamped_ws
+                    st.session_state["pending_wind_speed"] = clamped_ws
                 wd_raw = str(wx.get("wind_dir") or "").strip()
+                mapped_wd = None
                 if wd_raw in WIND_DIRS:
-                    st.session_state["pending_wind_dir"] = wd_raw
+                    mapped_wd = wd_raw
                 elif "向" in wd_raw:
-                    st.session_state["pending_wind_dir"] = "向かい"
+                    mapped_wd = "向かい"
                 elif "追" in wd_raw:
-                    st.session_state["pending_wind_dir"] = "追い"
+                    mapped_wd = "追い"
                 elif "左" in wd_raw:
-                    st.session_state["pending_wind_dir"] = "左横"
+                    mapped_wd = "左横"
                 elif "右" in wd_raw:
-                    st.session_state["pending_wind_dir"] = "右横"
+                    mapped_wd = "右横"
+                if mapped_wd is not None:
+                    st.session_state["ctrl_wind_dir"] = mapped_wd
+                    st.session_state["pending_wind_dir"] = mapped_wd
                 boats_raw = parsed_c.get("boats") or []
                 cnt = apply_boat_records(boats_raw, venue, race_no)
                 if cnt == 0 and ws_val is None:
                     st.error("直前情報を抽出できませんでした。画像枚数や画質を確認してください。")
                 else:
+                    save_persistent_store()
                     st.session_state["choku_ocr_nonce"] = choku_nonce + 1
                     st.session_state["last_choku_msg"] = f"直前反映: {venue} {race_no}（{cnt}艇 / 風速 {ws_val}）"
                     st.rerun()
