@@ -680,13 +680,7 @@ if st.button("スクショから出走表を自動反映", type="primary", key=f
                         ]
 
                         st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"出走表解析エラー: {e}")
-                    cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
-                    st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
-                    st.rerun()
-                except Exception as e:
+                      
                     st.error(f"出走表解析エラー: {e}")
 
     with t_mot:
