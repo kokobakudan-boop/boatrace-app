@@ -159,13 +159,13 @@ st.markdown(
     .kb-waku { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; font-weight: 900; font-size: 14px; border: 1.5px solid #0F172A; flex-shrink: 0; }
     .kb-chip { display: inline-block; background: #F1F5F9; color: #334155; border-radius: 6px; padding: 1px 6px; font-size: 11px; font-weight: 600; margin-right: 4px; margin-top: 2px; }
     .kb-score { font-size: 18px; font-weight: 900; color: #0C4A6E; text-align: right; white-space: nowrap; }
-    .bet-chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-    .bet-chip { display: inline-flex; flex-direction: column; align-items: flex-start; padding: 6px 10px; border-radius: 9px; font-size: 13px; font-weight: 900; background: #FFFFFF; border: 2px solid #0F172A; color: #0F172A; min-width: 96px; }
+    .bet-chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 6px 0; }
+    .bet-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 10px; border-radius: 8px; font-size: 14px; font-weight: 900; background: #FFFFFF; border: 2px solid #0F172A; color: #0F172A; }
     .bet-chip-strong { border-color: #0284C7; background: #F0F9FF; color: #0C4A6E; }
     .bet-chip-value { border-color: #0D9488; background: #F0FDFA; color: #115E59; }
     .bet-chip-low { border-style: dashed; border-color: #94A3B8; background: #F1F5F9; color: #64748B; opacity: 0.78; }
-    .bet-sub { font-size: 10px; font-weight: 700; margin-top: 2px; }
-    .ana-box { background: #FFF1F2; border: 1.5px solid #E11D48; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+    .bet-odds { font-size: 11px; font-weight: 700; opacity: 0.85; }
+    .form-box { background: #F1F5F9; border: 1px solid #CBD5E1; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 800; color: #0F172A; margin-bottom: 10px; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -514,81 +514,52 @@ def calc_upset_probability(ranked: list[dict], venue: str, wind_dir: str, wind_s
     return round(max(5.0, min(92.0, prob)), 1)
 
 
-def build_main_bets_exact(ranked: list[dict], points: int) -> tuple[list[str], str]:
-    points = max(4, min(6, int(points)))
-    top = [int(b["waku"]) for b in ranked[:4]]
-    if len(top) < 4:
-        top = [1, 2, 3, 4]
-    w1, w2, w3, w4 = top[0], top[1], top[2], top[3]
-    candidates, seen = [], set()
-
-    def add(combo):
-        a, b, c = combo
-        if len({a, b, c}) < 3:
-            return
-        k = f"{a}-{b}-{c}"
-        if k not in seen:
-            seen.add(k)
-            candidates.append(k)
-
-    for c in [(w1, w2, w3), (w1, w3, w2), (w1, w2, w4), (w1, w4, w2), (w1, w3, w4), (w2, w1, w3), (w3, w1, w2), (w2, w3, w1)]:
-        add(c)
-    if w1 != 1:
-        add((1, w1, w2))
-        add((w1, 1, w2))
-
-    selected = candidates[:points]
-    f1 = "".join(map(str, sorted({int(x.split("-")[0]) for x in selected})))
-    f2 = "".join(map(str, sorted({int(x.split("-")[1]) for x in selected})))
-    f3 = "".join(map(str, sorted({int(x.split("-")[2]) for x in selected})))
-    return selected, f"{f1}-{f2}-{f3}"
+def summarize_formations(bets: list[str]) -> list[str]:
+    """バラバラの買い目リストを1着ごとのフォーメーション表記（例: 3-2456-2456）にまとめる"""
+    grouped: dict[int, tuple[set[int], set[int]]] = {}
+    for combo in bets:
+        parts = combo.split("-")
+        if len(parts) != 3:
+            continue
+        a, b, c = int(parts[0]), int(parts[1]), int(parts[2])
+        if a not in grouped:
+            grouped[a] = (set(), set())
+        grouped[a][0].add(b)
+        grouped[a][1].add(c)
+    lines = []
+    for a in sorted(grouped.keys()):
+        s2 = "".join(map(str, sorted(grouped[a][0])))
+        s3 = "".join(map(str, sorted(grouped[a][1])))
+        lines.append(f"{a}-{s2}-{s3}")
+    return lines
 
 
-def build_upset_bets_unlimited(ranked: list[dict]) -> list[str]:
-    by_score = [int(b["waku"]) for b in ranked]
-    outsiders = [w for w in by_score if w >= 3] or [3, 4, 5, 6]
-    axis_pool = outsiders[:3]
-    partner_pool = by_score[:5]
-    bets, seen = [], set()
-    for a, b, c in itertools.permutations(partner_pool, 3):
-        if a in axis_pool and (b in axis_pool or c in axis_pool or a >= 4):
-            k = f"{a}-{b}-{c}"
-            if k not in seen:
-                seen.add(k)
-                bets.append(k)
-        if len(bets) >= 18:
-            break
-    return bets
-
-
-def evaluate_bet_stake_level(combo: str, idx: int, total_bets: int, race_odds: dict[str, float]) -> tuple[str, str, str]:
+def evaluate_bet_chip_style(combo: str, idx: int, total_bets: int, race_odds: dict[str, float]) -> tuple[str, str]:
+    """(CSSクラス, 表示用オッズ文字) を返す"""
     odds = race_odds.get(combo)
     if odds is None:
-        return ("bet-chip-strong" if idx == 0 else "bet-chip", "予想重視", "オッズ未入力")
+        return ("bet-chip-strong" if idx == 0 else "bet-chip", "")
 
     all_vals = [v for v in race_odds.values() if isinstance(v, (int, float)) and v > 0]
     min_odds = min(all_vals) if all_vals else odds
 
-    is_too_cheap = (odds <= 4.5 and idx >= 0 and total_bets >= 4 and (min_odds == odds or odds <= min_odds * 1.25))
+    is_too_cheap = (odds <= 4.5 and total_bets >= 4 and (min_odds == odds or odds <= min_odds * 1.25))
     if is_too_cheap and idx == 0:
-        return ("bet-chip-low", "勝負度↓(妙味薄)", f"{odds:.1f}倍")
+        return ("bet-chip-low", f"{odds:.1f}")
     if odds <= 3.5 and idx > 0:
-        return ("bet-chip-low", "勝負度↓(安目)", f"{odds:.1f}倍")
+        return ("bet-chip-low", f"{odds:.1f}")
     if odds >= 12.0 and idx <= 3:
-        return ("bet-chip-value", "勝負度↑(妙味◎)", f"{odds:.1f}倍")
-    return ("bet-chip-strong" if idx == 0 else "bet-chip", "勝負度○", f"{odds:.1f}倍")
+        return ("bet-chip-value", f"{odds:.1f}")
+    return ("bet-chip-strong" if idx == 0 else "bet-chip", f"{odds:.1f}")
 
 
 def render_bet_chips(bets: list[str], race_odds: dict[str, float]) -> str:
     chips = []
     for idx, combo in enumerate(bets):
-        css_cls, label, odds_txt = evaluate_bet_stake_level(combo, idx, len(bets), race_odds)
-        chips.append(
-            f'<span class="bet-chip {css_cls}">{combo}'
-            f'<span class="bet-sub">{odds_txt} ・ {label}</span></span>'
-        )
+        css_cls, odds_txt = evaluate_bet_chip_style(combo, idx, len(bets), race_odds)
+        odds_html = f'<span class="bet-odds">{odds_txt}</span>' if odds_txt else ""
+        chips.append(f'<span class="bet-chip {css_cls}">{combo}{odds_html}</span>')
     return f'<div class="bet-chip-wrap">{"".join(chips)}</div>'
-
 
 def get_gemini_api_key() -> str:
     try:
@@ -915,6 +886,49 @@ with tab_pred:
         f'<div class="kb-banner {b_cls}"><b>{venue} {race_no}</b> — 穴確率 {upset_prob:.0f}%{stab_txt}</div>',
         unsafe_allow_html=True,
     )
+
+    bet_mode = st.radio(
+        "表示切替",
+        ["本命", "穴表示"],
+        index=1 if is_upset_zone else 0,
+        horizontal=True,
+        key=f"bet_mode_{venue}_{race_no}",
+    )
+
+    if bet_mode == "本命":
+        pts = st.radio("点数", [4, 5, 6], index=0, horizontal=True, key=f"bet_pts_{venue}_{race_no}")
+        bets, _ = build_main_bets_exact(ranked, pts)
+        st.caption(f"¥{len(bets)*100:,}（破線グレー＝オッズ安めで勝負度↓ / 緑枠＝妙味◎）")
+        st.markdown(render_bet_chips(bets, race_odds), unsafe_allow_html=True)
+        forms = summarize_formations(bets)
+        st.markdown(
+            f'<div class="form-box">フォーメーション: {" ／ ".join(forms)}</div>',
+            unsafe_allow_html=True,
+        )
+    else:
+        ana_bets = build_upset_bets_unlimited(ranked)
+        st.caption(f"穴・大穴 {len(ana_bets)}点 / ¥{len(ana_bets)*100:,}")
+        st.markdown(render_bet_chips(ana_bets, race_odds), unsafe_allow_html=True)
+        forms = summarize_formations(ana_bets)
+        st.markdown(
+            f'<div class="form-box">フォーメーション: {" ／ ".join(forms)}</div>',
+            unsafe_allow_html=True,
+        )
+
+    st.markdown("#### 6艇スコア（枠色連動）")
+    for idx, b in enumerate(ranked, start=1):
+        w = b["waku"]
+        bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
+        mr = f" {b['motor_rate2']:.1f}%" if b.get("motor_rate2") is not None else ""
+        st.markdown(
+            f'<div class="kb-boat-card"><div style="display:flex;align-items:center;gap:10px;">'
+            f'<span class="kb-waku" style="background:{bg};color:{fg};">{w}</span>'
+            f'<div><b>{idx}. {b["player"]}</b> <span class="kb-chip">{b["reg_class"]}</span>'
+            f'<span class="kb-chip">機{b["motor_no"]}({b["motor_rank"]}{mr})</span>'
+            f'<span class="kb-chip">展{b["ex_time"]:.2f}</span><span class="kb-chip">ST {b["ex_st"]}</span></div></div>'
+            f'<div class="kb-score">{b["score"]:.1f}</div></div>',
+            unsafe_allow_html=True,
+        )
 
     st.markdown("#### 買い目（4〜6点切替・オッズ連動で勝負度調整）")
     t4, t5, t6 = st.tabs(["4点", "5点", "6点"])
