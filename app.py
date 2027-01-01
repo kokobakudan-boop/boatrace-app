@@ -680,11 +680,12 @@ if st.button("スクショから出走表を自動反映", type="primary", key=f
                         ]
 
                         st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
-                      
-                    st.error(f"出走表解析エラー: {e}")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"出走表解析エラー: {e}")
 
-    with t_mot:
-        st.markdown("#### モーター・ボート・前検タイム評価（スクショAI読取 ＆ テキスト）")
+with t_mot:
+    st.markdown("#### モーター・ボート・前検タイム評価（スクショAI読取 ＆ テキスト）")
         st.caption("公式HPの『モーター・ボート・前検タイム』順位表スクショを1〜複数枚アップすると、2連率・前検タイム・ランクを自動反映します。")
 
         up_motor_imgs = st.file_uploader(
