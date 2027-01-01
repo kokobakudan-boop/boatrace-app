@@ -10,6 +10,7 @@ import urllib.error
 import urllib.request
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
 try:
     from PIL import Image
@@ -170,7 +171,6 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-    import streamlit.components.v1 as components
 
 components.html(
     """
@@ -190,6 +190,7 @@ components.html(
     height=0,
     width=0,
 )
+
 
 def norm_player_key(name: str) -> str:
     return str(name or "").replace(" ", "").replace("\u3000", "").strip()
