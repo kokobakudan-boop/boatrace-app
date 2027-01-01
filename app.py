@@ -167,7 +167,7 @@ st.markdown(
         background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 14px;
         padding: 12px 14px; margin-bottom: 12px; box-shadow: 0 3px 10px rgba(15,23,42,0.05);
     }
-    .bc-panel-title { font-size: 14px; font-weight: 900; color: #0F172A; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    .bc-panel-title { font-size: 14px; font-weight: 900; color: #0F172A; margin-bottom: 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
     .bet-chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 10px 0; }
     .bet-chip {
@@ -536,6 +536,22 @@ def fallback_calc_scores(
             score += (float(m_rate2) - 35.0) * 0.25
 
         score += (6.82 - ex) * 18.0
+
+        # 体重ペナルティ（基準52.0kg・+3kgごとに不利、60kg以上はかなり不利）
+        weight = float(b.get("weight", 52.0) or 52.0)
+        weight_diff = weight - 52.0
+        weight_tag = ""
+        if weight >= 60.0:
+            score -= 11.0
+            weight_tag = f"超重 {weight:.1f}kg"
+        elif weight_diff >= 6.0:
+            score -= 6.0
+            weight_tag = f"重め {weight:.1f}kg"
+        elif weight_diff >= 3.0:
+            score -= 3.0
+            weight_tag = f"+体重 {weight:.1f}kg"
+
+        # 前検タイムを最優先の機力加点として扱う
         if best_zenken is not None and b.get("zenken_time") is not None:
             diff = float(b["zenken_time"]) - best_zenken
             if diff <= 0.02:
@@ -563,6 +579,7 @@ def fallback_calc_scores(
         item = dict(b)
         item["f_count"] = f_cnt
         item["st_tag"] = st_tag
+        item["weight_tag"] = weight_tag
         item["score"] = round(max(1.0, score), 2)
         scored.append(item)
 
@@ -571,7 +588,9 @@ def fallback_calc_scores(
 
 
 def calc_scores_safe(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken):
-    if stabilizer_enabled or _logic_calc_scores is None:
+    # 体重ペナルティを確実に反映させるため、体重差がある艇が含まれる場合は fallback を使用
+    has_weight_penalty = any(float(b.get("weight", 52.0) or 52.0) >= 55.0 for b in boats)
+    if stabilizer_enabled or has_weight_penalty or _logic_calc_scores is None:
         return fallback_calc_scores(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken)
     try:
         res = _logic_calc_scores(
@@ -601,6 +620,8 @@ def calc_upset_probability(ranked: list[dict], venue: str, wind_dir: str, wind_s
     if w1_boat.get("f_count", 0) > 0:
         prob += 10.0
     if w1_boat.get("motor_rank") == "下位":
+        prob += 10.0
+    if float(w1_boat.get("weight", 52.0) or 52.0) >= 60.0:
         prob += 10.0
     if wind_dir == "向かい" and wind_speed >= 5.0:
         prob += 6.0 if stabilizer_enabled else 12.0
@@ -707,7 +728,6 @@ def render_exhibition_visual(boats: list[dict], wind_dir: str, wind_speed: float
     ex_vals = [float(b.get("ex_time", 6.80) or 6.80) for b in boats]
     best_ex = min(ex_vals) if ex_vals else 6.80
 
-    # 水面と黄色いスタートライン上の舟イラスト（SVG）
     def boat_svg(fill: str, stroke: str) -> str:
         return (
             f'<svg width="46" height="22" viewBox="0 0 46 22" style="display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.28));">'
@@ -728,10 +748,9 @@ def render_exhibition_visual(boats: list[dict], wind_dir: str, wind_speed: float
         st_txt = str(b.get("ex_st") or "-")
         is_f, st_val = parse_ex_st_value(st_txt)
 
-        # 黄色のスタートラインを right: 16% 付近に置き、STが早いほど右（ライン際・Fなら超える）に配置
         if is_f:
             st_color = "#EF4444"
-            boat_right_px = 6  # Fはスタートラインを飛び出す
+            boat_right_px = 6
         elif st_val is not None:
             st_color = "#15803D" if st_val <= 0.10 else ("#B45309" if st_val <= 0.18 else "#334155")
             boat_right_px = max(24, min(115, int(24 + st_val * 290)))
@@ -746,21 +765,17 @@ def render_exhibition_visual(boats: list[dict], wind_dir: str, wind_speed: float
         rows_html.append(
             f'<div style="display:grid;grid-template-columns:56px 1fr 64px 96px;gap:8px;align-items:center;'
             f'border-bottom:1px solid rgba(255,255,255,0.45);padding:5px 8px;">'
-            # コース & 枠
             f'<div style="display:flex;align-items:center;gap:4px;">'
             f'<span style="font-size:11px;font-weight:900;color:#0C4A6E;">{lane_idx}C</span>'
             f'<span class="bc-waku" style="width:26px;height:26px;font-size:13px;background:{bg};color:{fg};">{w}</span>'
             f'</div>'
-            # 水面レーン＋舟＋黄色いスタートライン
             f'<div style="position:relative;height:30px;overflow:hidden;border-radius:6px;'
             f'background:linear-gradient(180deg,rgba(255,255,255,0.22) 0%,rgba(2,132,199,0.08) 100%);">'
             f'<div style="position:absolute;top:0;bottom:0;right:26px;width:4px;background:#FACC15;box-shadow:0 0 4px rgba(250,204,21,0.9);"></div>'
             f'<div style="position:absolute;top:4px;right:{boat_right_px}px;">{boat_svg(bg, boat_stroke)}</div>'
             f'</div>'
-            # ST表示
             f'<div style="font-size:13px;font-weight:900;color:{st_color};text-align:center;'
             f'background:rgba(255,255,255,0.88);border-radius:6px;padding:2px 4px;">{st_txt}</div>'
-            # 展示タイム
             f'<div style="text-align:right;">'
             f'<span style="display:inline-block;background:{ex_badge_bg};color:{ex_badge_fg};'
             f'padding:2px 6px;border-radius:6px;font-size:11px;font-weight:800;">{ex:.2f} ({ex_tag})</span>'
@@ -1003,9 +1018,9 @@ st.markdown(
     '<div class="bc-hero">'
     '<div class="bc-hero-row">'
     '<span class="bc-hero-title">🚤 ボート予想アプリ（ボーちゃん）</span>'
-    '<span class="bc-hero-sub">大村CSV試験運用・前検優先</span>'
+    '<span class="bc-hero-sub">大村CSV試験運用・前検＆体重反映</span>'
     '</div>'
-    '<div class="bc-hero-desc">展示レーン図・本命/穴切替・カラフル買い目チップ・モーター2連率＆前検タイム連動</div>'
+    '<div class="bc-hero-desc">舟スタート展示図・本命/穴切替・カラフル買い目チップ・体重(52kg基準)＆モーター2連率連動</div>'
     '</div>',
     unsafe_allow_html=True,
 )
@@ -1155,7 +1170,7 @@ with tab_pred:
 
     st.markdown(render_exhibition_visual(boats, wind_dir, wind_speed), unsafe_allow_html=True)
 
-    st.markdown("#### 6艇スコア（枠色＆機力カラー連動）")
+    st.markdown("#### 6艇スコア（枠色＆機力・体重カラー連動）")
     max_score = max([float(b.get("score", 1.0)) for b in ranked] + [1.0])
     for idx, b in enumerate(ranked, start=1):
         w = b["waku"]
@@ -1164,6 +1179,15 @@ with tab_pred:
         mr = f" {b['motor_rate2']:.1f}%" if b.get("motor_rate2") is not None else ""
         zk = f" 前検{b['zenken_time']:.2f}" if b.get("zenken_time") is not None else ""
         pct = max(12, min(100, int(float(b["score"]) / max_score * 100)))
+
+        w_val = float(b.get("weight", 52.0) or 52.0)
+        if w_val >= 60.0:
+            w_badge = f'<span class="bc-chip" style="background:#FFE4E6;color:#BE123C;border:1px solid #FDA4AF;">⚖ {w_val:.1f}kg(超重)</span>'
+        elif w_val >= 55.0:
+            w_badge = f'<span class="bc-chip" style="background:#FEF3C7;color:#92400E;">⚖ {w_val:.1f}kg</span>'
+        else:
+            w_badge = f'<span class="bc-chip" style="background:#F1F5F9;color:#475569;">⚖ {w_val:.1f}kg</span>'
+
         st.markdown(
             f'<div class="bc-boat-card">'
             f'<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">'
@@ -1172,7 +1196,8 @@ with tab_pred:
             f'<span class="bc-chip" style="background:{r_bg};color:{r_fg};">機{b["motor_no"]}({b["motor_rank"]}{mr}{zk})</span>'
             f'<span class="bc-chip" style="background:#E0F2FE;color:#0369A1;">展{b["ex_time"]:.2f}</span>'
             f'<span class="bc-chip" style="background:#DCFCE7;color:#166534;">ST {b["ex_st"]}</span>'
-            f'<span class="bc-chip" style="background:#FFEDD5;color:#9A3412;">{b["course"]}C</span></div></div>'
+            f'<span class="bc-chip" style="background:#FFEDD5;color:#9A3412;">{b["course"]}C</span>'
+            f'{w_badge}</div></div>'
             f'<div class="bc-score-box">'
             f'<div class="bc-score" style="color:{bar_c};">{b["score"]:.1f}</div>'
             f'<div class="bc-score-bar"><div class="bc-score-fill" style="width:{pct}%;background:{bar_c};"></div></div>'
@@ -1215,7 +1240,7 @@ with tab_entry:
                 st.error(f"出走表OCRエラー: {e}")
 
 with tab_choku:
-    st.caption(f"反映先: {venue} {race_no} ／ 現在気象: {wind_dir} {wind_speed:.1f}m")
+    st.caption(f"反映先: {venue} {race_no} ／ 現在気象: {wind_dir} {wind_speed:.1f}m（体重基準: 52.0kg）")
     if st.session_state.get("last_choku_msg"):
         st.info(st.session_state["last_choku_msg"])
     choku_nonce = st.session_state.get("choku_ocr_nonce", 0)
@@ -1258,22 +1283,30 @@ with tab_choku:
 
     for w in range(1, 7):
         bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
-        c0, c1, c2, c3, c4 = st.columns([0.9, 1.0, 1.0, 0.9, 1.1])
+        c0, c1, c2, c3, c4, c5 = st.columns([0.7, 1.0, 1.0, 0.9, 0.9, 1.0])
         c0.markdown(f'<span class="bc-waku" style="background:{bg};color:{fg};">{w}</span>', unsafe_allow_html=True)
 
-        k_ex, k_tilt, k_course, k_ex_st = f"ex_{venue}_{race_no}_{w}", f"tilt_{venue}_{race_no}_{w}", f"course_{venue}_{race_no}_{w}", f"ex_st_{venue}_{race_no}_{w}"
+        k_ex = f"ex_{venue}_{race_no}_{w}"
+        k_tilt = f"tilt_{venue}_{race_no}_{w}"
+        k_course = f"course_{venue}_{race_no}_{w}"
+        k_ex_st = f"ex_st_{venue}_{race_no}_{w}"
+        k_weight = f"weight_{venue}_{race_no}_{w}"
+
         cur_ex = max(6.40, min(7.50, float(parse_float_safe(st.session_state.get(k_ex, 6.80)) or 6.80)))
         cur_tilt = max(-0.5, min(3.0, float(parse_float_safe(st.session_state.get(k_tilt, 0.0)) or 0.0)))
         cur_course = max(1, min(6, int(parse_float_safe(st.session_state.get(k_course, w)) or w)))
         cur_ex_st = str(st.session_state.get(k_ex_st, ""))
+        cur_weight = max(45.0, min(70.0, float(parse_float_safe(st.session_state.get(k_weight, 52.0)) or 52.0)))
 
         new_ex = c1.number_input("展示", 6.40, 7.50, value=cur_ex, step=0.01, format="%.2f", key=f"ui_{k_ex}_{choku_nonce}")
         new_tilt = c2.number_input("チルト", -0.5, 3.0, value=cur_tilt, step=0.5, format="%.1f", key=f"ui_{k_tilt}_{choku_nonce}")
         new_course = c3.number_input("進入", 1, 6, value=cur_course, step=1, key=f"ui_{k_course}_{choku_nonce}")
         new_ex_st = c4.text_input("展示ST", value=cur_ex_st, key=f"ui_{k_ex_st}_{choku_nonce}")
+        new_weight = c5.number_input("体重", 45.0, 70.0, value=cur_weight, step=0.1, format="%.1f", key=f"ui_{k_weight}_{choku_nonce}")
 
         st.session_state[k_ex], st.session_state[k_tilt], st.session_state[k_course] = new_ex, new_tilt, new_course
         st.session_state[k_ex_st] = normalize_ex_st_str(new_ex_st)
+        st.session_state[k_weight] = new_weight
     save_persistent_store()
 
 with tab_motor:
