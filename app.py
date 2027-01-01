@@ -274,6 +274,7 @@ def fallback_calc_scores(
     wind_speed: float,
     bio_enabled: bool,
     f_penalty_enabled: bool,
+    stabilizer_enabled: bool = False,
     best_zenken: float | None = None,
 ) -> list[dict]:
     course_base = {1: 18.0, 2: 11.0, 3: 10.0, 4: 8.5, 5: 5.5, 6: 3.5}
@@ -295,14 +296,25 @@ def fallback_calc_scores(
         if w == 1:
             score += venue_in_bias
             if wind_dir == "向かい" and wind_speed >= 4.0:
-                score -= min(12.0, (wind_speed - 3.0) * 2.2)
+                wind_drop = (wind_speed - 3.0) * (1.2 if stabilizer_enabled else 2.2)
+                score -= min(12.0, wind_drop)
             elif wind_dir == "追い" and wind_speed >= 3.0:
                 score += min(6.0, wind_speed * 1.0)
         else:
             if wind_dir == "向かい" and wind_speed >= 4.0 and c in (2, 3, 4):
-                score += min(8.0, (wind_speed - 3.0) * 1.6)
+                w_gain = (wind_speed - 3.0) * (1.0 if stabilizer_enabled else 1.6)
+                score += min(8.0, w_gain)
             if c in (3, 4) and tilt >= 0.5:
                 score += 4.5
+
+        # 安定板使用時はスロー（進入1〜3コース）有利・ダッシュ（4〜6コース）やや減点
+        if stabilizer_enabled:
+            if c == 1:
+                score += 4.0
+            elif c in (2, 3):
+                score += 2.5
+            elif c >= 4:
+                score -= 2.0
 
         score += rank_bonus.get(b.get("motor_rank", "中堅"), 2.0)
         if m_rate2 is not None:
@@ -339,32 +351,46 @@ def fallback_calc_scores(
     return scored
 
 
-def calc_scores_safe(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, best_zenken):
-    if _logic_calc_scores is not None:
-        try:
-            res = _logic_calc_scores(
-                boats,
-                venue=venue,
-                wind_dir=wind_dir,
-                wind_speed=wind_speed,
-                bio_enabled=bio_enabled,
-                f_penalty_enabled=f_penalty_enabled,
-                best_zenken=best_zenken,
-            )
-            if isinstance(res, list) and len(res) == 6:
-                out = []
-                for b in res:
-                    d = dict(b)
-                    d.setdefault("f_count", parse_flying_count(d.get("fl_text", "")))
-                    d.setdefault("st_tag", "")
-                    out.append(d)
-                return out
-        except Exception:
-            pass
-    return fallback_calc_scores(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, best_zenken)
+def calc_scores_safe(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken):
+    # 安定板ON時はスロー補正込みの計算を優先
+    if stabilizer_enabled or _logic_calc_scores is None:
+        return fallback_calc_scores(
+            boats, venue, wind_dir, wind_speed,
+            bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken
+        )
+    try:
+        res = _logic_calc_scores(
+            boats,
+            venue=venue,
+            wind_dir=wind_dir,
+            wind_speed=wind_speed,
+            bio_enabled=bio_enabled,
+            f_penalty_enabled=f_penalty_enabled,
+            best_zenken=best_zenken,
+        )
+        if isinstance(res, list) and len(res) == 6:
+            out = []
+            for b in res:
+                d = dict(b)
+                d.setdefault("f_count", parse_flying_count(d.get("fl_text", "")))
+                d.setdefault("st_tag", "")
+                out.append(d)
+            return out
+    except Exception:
+        pass
+    return fallback_calc_scores(
+        boats, venue, wind_dir, wind_speed,
+        bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken
+    )
 
 
-def calc_upset_probability(ranked: list[dict], venue: str, wind_dir: str, wind_speed: float) -> float:
+def calc_upset_probability(
+    ranked: list[dict],
+    venue: str,
+    wind_dir: str,
+    wind_speed: float,
+    stabilizer_enabled: bool = False,
+) -> float:
     """穴・大穴発生確率（0〜100%）を推定する"""
     top1 = ranked[0] if ranked else {}
     top2 = ranked[1] if len(ranked) > 1 else {}
@@ -384,7 +410,9 @@ def calc_upset_probability(ranked: list[dict], venue: str, wind_dir: str, wind_s
     if w1_boat.get("motor_rank") == "下位":
         prob += 10.0
     if wind_dir == "向かい" and wind_speed >= 5.0:
-        prob += 12.0
+        prob += 6.0 if stabilizer_enabled else 12.0
+    if stabilizer_enabled:
+        prob -= 8.0
     if venue in ("戸田", "江戸川", "平和島"):
         prob += 6.0
     elif venue in ("大村", "徳山"):
@@ -741,7 +769,7 @@ if "pending_wind_speed" in st.session_state:
     st.session_state["ctrl_wind_speed"] = st.session_state.pop("pending_wind_speed")
 
 with st.container(border=True):
-    c_v, c_r, c_wd, c_ws, c_b, c_f = st.columns([1.9, 0.9, 1.1, 1.0, 1.1, 1.1])
+    c_v, c_r, c_wd, c_ws, c_b, c_f, c_st = st.columns([1.8, 0.85, 1.05, 0.95, 1.0, 1.0, 1.0])
     venue_idx = c_v.selectbox(
         "開催場（24場）",
         options=list(range(len(VENUES_24))),
@@ -755,6 +783,7 @@ with st.container(border=True):
     wind_speed = c_ws.number_input("風速(m)", 0.0, 15.0, 2.0, step=1.0, key="ctrl_wind_speed")
     bio_enabled = c_b.toggle("バイオ補正", value=True, key="ctrl_bio")
     f_penalty_enabled = c_f.toggle("F持ち減点", value=False, key="ctrl_f_pen")
+    stabilizer_enabled = c_st.toggle("安定板", value=False, key="ctrl_stabilizer")
 
 wx_meta = st.session_state.setdefault(
     f"wx_meta_{venue}_{race_no}",
@@ -1055,9 +1084,20 @@ for waku in range(1, 7):
         "motor_memo": motor_memos.get(f"{venue}_{m_no}", ""),
     })
 
-ranked = calc_scores_safe(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, venue_best_zenken)
-upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed)
+ranked = calc_scores_safe(
+    boats, venue, wind_dir, wind_speed,
+    bio_enabled, f_penalty_enabled, stabilizer_enabled, venue_best_zenken
+)
+upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed, stabilizer_enabled)
 is_upset_zone = upset_prob >= 40.0
+stab_badge = "<span class='kb-badge' style='background:#0F766E;color:#fff;margin-right:8px;'>安定板補正ON（1〜3C有利）</span>" if stabilizer_enabled else ""
+    st.markdown(
+        f"<div class='{box_cls}'><span class='kb-badge {b_cls}'>{race_label}（穴確率 {upset_prob:.0f}%）</span>"
+        f"{stab_badge}<span style='font-weight:800;'>{race_reason}</span>"
+        f"<div style='margin-top:5px;font-size:13px;'>💡 {scenario}</div></div>",
+        unsafe_allow_html=True,
+    )
+
 
 if _logic_judge_race_type is not None:
     try:
