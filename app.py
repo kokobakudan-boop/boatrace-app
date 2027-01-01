@@ -685,10 +685,13 @@ def extract_entry_from_images(images: list[tuple[bytes, str]], api_key: str) -> 
 
 def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
-        "競艇の直前情報・展示情報スクショ（複数枚可）から気象と1〜6号艇をJSONのみで抽出。"
-        "wind_speedは単位なしの数値のみ（例: 5）、wind_dirは なし/向かい/追い/左横/右横 のいずれか。"
-        'スキーマ: {"weather":{"time_label":null,"wind_dir":null,"wind_speed":null,"air_temp":null,"weather":null,"water_temp":null,"wave_height":null,"arrow":null},'
-        '"boats":[{"waku":1,"weight":53.7,"ex_time":6.72,"tilt":0.0,"course":1,"ex_st":"F.01"}]}'
+        "競艇の直前情報・展示情報・基本情報スクショ（複数枚可）から気象と1〜6号艇をJSONのみで抽出。"
+        "展示情報・水面気象情報の画像を優先。"
+        "wind_speedは単位なしの数値のみ（例: 5）。"
+        "wind_dirは水面気象情報の矢印で判定（START線に向かう右向き矢印=向かい、左向き=追い、上=左横、下=右横、不明ならnull）。"
+        "展示タイム(ex_time)は数値（例: 7.06）、展示ST(ex_st)は文字列（例: .07 や F.05）。"
+        'スキーマ: {"weather":{"time_label":null,"wind_dir":null,"wind_speed":null,"air_temp":null,"weather":null,"water_temp":null,"wave_height":null},'
+        '"boats":[{"waku":1,"weight":52.1,"ex_time":7.06,"tilt":0.0,"course":1,"ex_st":".07"}]}'
     )
     return call_gemini_vision(images, prompt, api_key)
 
@@ -1118,10 +1121,29 @@ with tab_choku:
         bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
         c0, c1, c2, c3, c4 = st.columns([0.9, 1.0, 1.0, 0.9, 1.1])
         c0.markdown(f'<span class="kb-waku" style="background:{bg};color:{fg};">{w}</span>', unsafe_allow_html=True)
-        c1.number_input("展示", 6.40, 7.20, step=0.01, format="%.2f", key=f"ex_{venue}_{race_no}_{w}")
-        c2.number_input("チルト", -0.5, 3.0, step=0.5, format="%.1f", key=f"tilt_{venue}_{race_no}_{w}")
-        c3.number_input("進入", 1, 6, step=1, key=f"course_{venue}_{race_no}_{w}")
-        c4.text_input("展示ST", key=f"ex_st_{venue}_{race_no}_{w}")
+
+        k_ex = f"ex_{venue}_{race_no}_{w}"
+        k_tilt = f"tilt_{venue}_{race_no}_{w}"
+        k_course = f"course_{venue}_{race_no}_{w}"
+        k_ex_st = f"ex_st_{venue}_{race_no}_{w}"
+
+        cur_ex = float(parse_float_safe(st.session_state.get(k_ex, 6.80)) or 6.80)
+        cur_ex = max(6.40, min(7.50, cur_ex))
+        cur_tilt = float(parse_float_safe(st.session_state.get(k_tilt, 0.0)) or 0.0)
+        cur_tilt = max(-0.5, min(3.0, cur_tilt))
+        cur_course = int(parse_float_safe(st.session_state.get(k_course, w)) or w)
+        cur_course = max(1, min(6, cur_course))
+        cur_ex_st = str(st.session_state.get(k_ex_st, ""))
+
+        new_ex = c1.number_input("展示", 6.40, 7.50, value=cur_ex, step=0.01, format="%.2f", key=f"ui_{k_ex}_{choku_nonce}")
+        new_tilt = c2.number_input("チルト", -0.5, 3.0, value=cur_tilt, step=0.5, format="%.1f", key=f"ui_{k_tilt}_{choku_nonce}")
+        new_course = c3.number_input("進入", 1, 6, value=cur_course, step=1, key=f"ui_{k_course}_{choku_nonce}")
+        new_ex_st = c4.text_input("展示ST", value=cur_ex_st, key=f"ui_{k_ex_st}_{choku_nonce}")
+
+        st.session_state[k_ex] = new_ex
+        st.session_state[k_tilt] = new_tilt
+        st.session_state[k_course] = new_course
+        st.session_state[k_ex_st] = new_ex_st
     save_persistent_store()
 
 with tab_motor:
