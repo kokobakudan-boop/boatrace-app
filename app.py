@@ -1,4 +1,5 @@
 import base64
+import csv
 from datetime import datetime, timedelta, timezone
 import hashlib
 import io
@@ -33,7 +34,6 @@ try:
     from motor_master import (
         extract_text_from_pdf,
         infer_motor_rank,
-        load_motors_csv,
         parse_chokuzen_text,
         parse_entry_lines,
         parse_motor_lines,
@@ -46,8 +46,6 @@ except Exception:
             return "中堅"
         r2 = float(info.get("rate2", 35.0) or 35.0)
         return "上位" if r2 >= 40.0 else ("下位" if r2 < 30.0 else "中堅")
-    def load_motors_csv(_: str) -> dict:
-        return {}
     def parse_chokuzen_text(_: str) -> list[dict]:
         return []
     def parse_entry_lines(_: str) -> list[dict]:
@@ -131,9 +129,10 @@ RANKS = ["上位", "中堅", "下位"]
 STYLES = ["逃げ", "差し", "まくり差し", "まくり"]
 
 GEMINI_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
     "gemini-3.8-flash",
     "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
 ]
 
 DEFAULTS = [
@@ -177,7 +176,8 @@ def parse_float_safe(raw) -> float | None:
         return None
     if isinstance(raw, (int, float)):
         return float(raw)
-    m = re.search(r"(-?\d+(?:\.\d+)?)", str(raw).strip())
+    s = str(raw).strip().translate(str.maketrans("０１２３４５６７８９．－", "0123456789.-"))
+    m = re.search(r"(-?\d+(?:\.\d+)?)", s)
     if not m:
         return None
     try:
@@ -227,6 +227,78 @@ def rank_from_rate2(rate2: float | None) -> str:
     return "中堅"
 
 
+@st.cache_data(show_spinner=False)
+def load_motors_csv(path_str: str) -> dict:
+    candidates = [Path(path_str), Path("motor.csv")]
+    p = next((c for c in candidates if c.exists()), None)
+    if p is None:
+        return {}
+
+    rows = []
+    for enc in ("cp932", "shift_jis", "utf-8-sig", "utf-8"):
+        try:
+            with p.open("r", encoding=enc, newline="") as f:
+                rows = list(csv.reader(f))
+            break
+        except Exception:
+            continue
+    if not rows:
+        return {}
+
+    target_venue = "大村"
+    for r in rows[:6]:
+        joined = "".join(r).replace("\u3000", "").replace(" ", "")
+        detected = normalize_venue_name(joined)
+        if detected:
+            target_venue = detected
+            break
+
+    header_idx = None
+    for i, r in enumerate(rows[:20]):
+        joined = "".join(r)
+        if "番号" in joined and "2連率" in joined:
+            header_idx = i
+            break
+    if header_idx is None:
+        return {}
+
+    result: dict[tuple[str, int], dict] = {}
+    for r in rows[header_idx + 1:]:
+        if len(r) < 6:
+            continue
+        raw_no = str(r[0]).strip().replace('"', "")
+        if not raw_no.isdigit():
+            continue
+        m_no = int(raw_no)
+        rate2 = parse_float_safe(r[5])
+        if rate2 is None:
+            rate2 = 35.0
+        win_rate = parse_float_safe(r[4]) if len(r) > 4 else None
+        best_time = str(r[28]).strip() if len(r) > 28 else ""
+        result[(target_venue, m_no)] = {
+            "rate2": rate2,
+            "win_rate": win_rate,
+            "rank": rank_from_rate2(rate2),
+            "best_time": best_time,
+        }
+    return result
+
+
+def normalize_ex_st_str(raw: str) -> str:
+    s = str(raw or "").strip().upper().translate(str.maketrans("０１２３４５６７８９．", "0123456789."))
+    s = re.sub(r"\s+", "", s)
+    if not s or s in ("-", "—"):
+        return ""
+    if s.startswith("F") and not s.startswith("F."):
+        m = re.search(r"(\d+(?:\.\d+)?)", s)
+        if m:
+            val = float(m.group(1))
+            if val >= 1.0:
+                val = val / 100.0
+            return f"F.{int(round(val * 100)):02d}"
+    return s
+
+
 def parse_ex_st_value(ex_st_text: str) -> tuple[bool, float | None]:
     if _logic_parse_ex_st_value is not None:
         try:
@@ -235,8 +307,8 @@ def parse_ex_st_value(ex_st_text: str) -> tuple[bool, float | None]:
                 return bool(res[0]), res[1]
         except Exception:
             pass
-    s = str(ex_st_text or "").strip().upper()
-    if not s or s in ("-", "—"):
+    s = normalize_ex_st_str(ex_st_text)
+    if not s:
         return False, None
     is_f = s.startswith("F")
     num_m = re.search(r"(\d+(?:\.\d+)?)", s)
@@ -293,6 +365,34 @@ def build_teimemo_race_list(records: list[dict]) -> list[dict]:
             "klass": klass,
         })
     return race_list
+
+
+def build_teimemo_export_payload(venue: str, race_no: str, wind_dir: str, wind_speed: float, stabilizer_enabled: bool) -> dict:
+    boats_export = []
+    for w in range(1, 7):
+        boats_export.append({
+            "waku": w,
+            "player": st.session_state.get(f"player_{venue}_{race_no}_{w}", ""),
+            "reg_class": st.session_state.get(f"reg_{venue}_{race_no}_{w}", ""),
+            "motor_no": st.session_state.get(f"motor_{venue}_{race_no}_{w}"),
+            "ex_time": st.session_state.get(f"ex_{venue}_{race_no}_{w}"),
+            "tilt": st.session_state.get(f"tilt_{venue}_{race_no}_{w}"),
+            "course": st.session_state.get(f"course_{venue}_{race_no}_{w}", w),
+            "ex_st": st.session_state.get(f"ex_st_{venue}_{race_no}_{w}", ""),
+            "weight": st.session_state.get(f"weight_{venue}_{race_no}_{w}"),
+        })
+    return {
+        "venue": venue,
+        "venue_code": VENUE_LINKS.get(venue, {}).get("code", ""),
+        "race_no": race_no,
+        "weather": {
+            "wind_dir": wind_dir,
+            "wind_speed": wind_speed,
+            "stabilizer": stabilizer_enabled,
+        },
+        "current_race": st.session_state.get("current_race", []),
+        "boats": boats_export,
+    }
 
 
 def load_persistent_store() -> dict:
@@ -454,9 +554,13 @@ def fallback_calc_scores(
             score += (float(m_rate2) - 35.0) * 0.25
 
         score += (6.82 - ex) * 18.0
+        # 前検タイムを最優先の機力加点として扱う
         if best_zenken is not None and b.get("zenken_time") is not None:
-            if float(b["zenken_time"]) - best_zenken <= 0.02:
-                score += 4.0
+            diff = float(b["zenken_time"]) - best_zenken
+            if diff <= 0.02:
+                score += 6.0
+            elif diff <= 0.05:
+                score += 2.5
 
         if st_val is not None:
             if st_val <= 0.08:
@@ -658,7 +762,7 @@ def cached_gemini_vision(images_digest: str, images_payload: tuple[tuple[bytes, 
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="replace")
             last_err = f"HTTP {e.code} ({model_name}): {detail[:200]}"
-            if e.code in (503, 429, 404, 504):
+            if e.code in (503, 429, 404, 504, 400):
                 continue
             raise RuntimeError(last_err) from e
         except (TimeoutError, urllib.error.URLError) as e:
@@ -726,16 +830,15 @@ def apply_odds_records(records: list[dict], target_odds: dict[str, float]) -> in
     return applied
 
 
-def apply_boat_records(records: list[dict], target_venue: str, target_race: str) -> int:
+def apply_boat_records(records: list[dict], target_venue: str, target_race: str, base_master: dict | None = None) -> int:
     player_memos = st.session_state.setdefault("player_memos", {})
     motor_memos = st.session_state.setdefault("motor_memos", {})
     motor_details = st.session_state.setdefault("motor_details", {})
+    base_master = base_master or {}
     applied = 0
     for rec in records or []:
-        try:
-            w = int(rec.get("waku", 0))
-        except (TypeError, ValueError):
-            continue
+        w_num = parse_float_safe(rec.get("waku", 0))
+        w = int(w_num) if w_num is not None else 0
         if w not in range(1, 7):
             continue
 
@@ -747,23 +850,28 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
                     player_memos[p_name] = str(rec["player_memo"]).strip()
 
         if rec.get("motor_no") is not None:
-            try:
-                m_no = int(rec["motor_no"])
+            m_num = parse_float_safe(rec.get("motor_no"))
+            if m_num is not None:
+                m_no = int(m_num)
                 st.session_state[f"motor_{target_venue}_{target_race}_{w}"] = m_no
+                csv_info = base_master.get((target_venue, m_no), {})
                 r2 = parse_float_safe(rec.get("motor_rate2"))
-                if r2 is not None:
-                    existing = motor_details.get((target_venue, m_no), {})
-                    if existing.get("motor_rate2") is None:
-                        motor_details[(target_venue, m_no)] = {
-                            **existing, "motor_no": m_no, "motor_rate2": r2, "motor_rank": rank_from_rate2(r2)
-                        }
+                if r2 is None and csv_info.get("rate2") is not None:
+                    r2 = float(csv_info["rate2"])
+                existing = motor_details.get((target_venue, m_no), {})
+                if r2 is not None or csv_info:
+                    motor_details[(target_venue, m_no)] = {
+                        **existing,
+                        "motor_no": m_no,
+                        "motor_rate2": r2 if r2 is not None else existing.get("motor_rate2"),
+                        "best_time": csv_info.get("best_time") or existing.get("best_time", ""),
+                        "motor_rank": rank_from_rate2(r2 if r2 is not None else existing.get("motor_rate2")),
+                    }
                 md = motor_details.get((target_venue, m_no))
                 if md and rec.get("motor_rank") not in RANKS:
                     st.session_state[f"rank_{target_venue}_{target_race}_{w}"] = md.get("motor_rank", "中堅")
                 if rec.get("motor_memo"):
                     motor_memos[f"{target_venue}_{m_no}"] = str(rec["motor_memo"]).strip()
-            except (TypeError, ValueError):
-                pass
 
         if rec.get("motor_rank") in RANKS:
             st.session_state[f"rank_{target_venue}_{target_race}_{w}"] = rec["motor_rank"]
@@ -775,8 +883,8 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
             st.session_state[f"fl_{target_venue}_{target_race}_{w}"] = str(rec["fl_text"]).strip()
         if rec.get("series_results"):
             st.session_state[f"series_{target_venue}_{target_race}_{w}"] = str(rec["series_results"]).strip()
-        if rec.get("ex_st"):
-            st.session_state[f"ex_st_{target_venue}_{target_race}_{w}"] = str(rec["ex_st"]).strip().upper()
+        if rec.get("ex_st") is not None and str(rec.get("ex_st")).strip() != "":
+            st.session_state[f"ex_st_{target_venue}_{target_race}_{w}"] = normalize_ex_st_str(str(rec["ex_st"]))
 
         for field, prefix, caster in [
             ("avg_st", "st", float), ("nat_rate", "nat", float), ("weight", "weight", float),
@@ -786,10 +894,7 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
             if val is not None and str(val).strip() != "":
                 parsed_num = parse_float_safe(val)
                 if parsed_num is not None:
-                    try:
-                        st.session_state[f"{prefix}_{target_venue}_{target_race}_{w}"] = caster(parsed_num)
-                    except (TypeError, ValueError):
-                        pass
+                    st.session_state[f"{prefix}_{target_venue}_{target_race}_{w}"] = caster(parsed_num)
         applied += 1
 
     sync_boats = []
@@ -807,10 +912,10 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str)
 def apply_motor_rows(rows: list[dict], target_venue: str, session_master: dict, motor_details: dict) -> int:
     applied = 0
     for r in rows or []:
-        try:
-            m_no = int(r.get("motor_no"))
-        except (TypeError, ValueError):
+        m_num = parse_float_safe(r.get("motor_no"))
+        if m_num is None:
             continue
+        m_no = int(m_num)
         r2 = parse_float_safe(r.get("motor_rate2"))
         zk = parse_float_safe(r.get("zenken_time"))
 
@@ -847,8 +952,8 @@ if "pending_wind_speed" in st.session_state:
         st.session_state["ctrl_wind_speed"] = max(0.0, min(15.0, ws_val))
 
 st.markdown(
-    '<div class="kb-hero"><div class="kb-hero-title">艇メモ（締切直前オッズOCR・R自動反映版）</div>'
-    '<div class="kb-hero-desc">バラ買い目＋フォーメーションまとめ・本命/穴切替・オッズ連動勝負度表示</div></div>',
+    '<div class="kb-hero"><div class="kb-hero-title">艇メモ（大村CSV試験運用・前検優先版）</div>'
+    '<div class="kb-hero-desc">長期2連率CSV＋前検タイム最優先・直前/艇メモJSON連携</div></div>',
     unsafe_allow_html=True,
 )
 
@@ -954,14 +1059,18 @@ with tab_pred:
         p_name = st.session_state[f"player_{venue}_{race_no}_{waku}"]
         m_no = st.session_state[f"motor_{venue}_{race_no}_{waku}"]
         md = motor_details.get((venue, m_no), {})
+        master_info = merged_master.get((venue, m_no), {})
         m_rate2 = md.get("motor_rate2")
-        if m_rate2 is None and (venue, m_no) in merged_master:
-            m_rate2 = merged_master[(venue, m_no)].get("rate2")
+        if m_rate2 is None and master_info:
+            m_rate2 = master_info.get("rate2")
+        m_rank = st.session_state[f"rank_{venue}_{race_no}_{waku}"]
+        if md.get("zenken_time") is None and master_info.get("rank"):
+            m_rank = master_info["rank"]
         boats.append({
             "waku": waku,
             "player": p_name,
             "motor_no": m_no,
-            "motor_rank": st.session_state[f"rank_{venue}_{race_no}_{waku}"],
+            "motor_rank": m_rank,
             "motor_rate2": m_rate2,
             "zenken_time": md.get("zenken_time"),
             "ex_time": st.session_state[f"ex_{venue}_{race_no}_{waku}"],
@@ -983,7 +1092,7 @@ with tab_pred:
     b_cls = "kb-banner-ana" if is_upset_zone else "kb-banner-honmei"
     stab_txt = " ・ 安定板ON(1〜3C有利)" if stabilizer_enabled else ""
     st.markdown(
-        f'<div class="kb-banner {b_cls}"><b>{venue} {race_no}</b> — 穴確率 {upset_prob:.0f}%{stab_txt}</div>',
+        f'<div class="kb-banner {b_cls}"><b>{venue} {race_no}</b> — 風向:{wind_dir} {wind_speed:.1f}m / 穴確率 {upset_prob:.0f}%{stab_txt}</div>',
         unsafe_allow_html=True,
     )
 
@@ -1020,11 +1129,12 @@ with tab_pred:
         w = b["waku"]
         bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
         mr = f" {b['motor_rate2']:.1f}%" if b.get("motor_rate2") is not None else ""
+        zk = f" 前検{b['zenken_time']:.2f}" if b.get("zenken_time") is not None else ""
         st.markdown(
             f'<div class="kb-boat-card"><div style="display:flex;align-items:center;gap:10px;">'
             f'<span class="kb-waku" style="background:{bg};color:{fg};">{w}</span>'
             f'<div><b>{idx}. {b["player"]}</b> <span class="kb-chip">{b["reg_class"]}</span>'
-            f'<span class="kb-chip">機{b["motor_no"]}({b["motor_rank"]}{mr})</span>'
+            f'<span class="kb-chip">機{b["motor_no"]}({b["motor_rank"]}{mr}{zk})</span>'
             f'<span class="kb-chip">展{b["ex_time"]:.2f}</span><span class="kb-chip">ST {b["ex_st"]}</span></div></div>'
             f'<div class="kb-score">{b["score"]:.1f}</div></div>',
             unsafe_allow_html=True,
@@ -1051,7 +1161,7 @@ with tab_entry:
                 tv = det_v if det_v in VENUES_24 else venue
                 tr = det_r if det_r in RACE_OPTIONS else "〇R"
                 boats_raw = parsed.get("boats") or []
-                cnt = apply_boat_records(boats_raw, tv, tr)
+                cnt = apply_boat_records(boats_raw, tv, tr, base_master=base_master)
                 if cnt == 0:
                     st.error(f"艇データを抽出できませんでした（検出: {tv} {tr}）。別の画像かAPIキーを確認してください。")
                 else:
@@ -1069,7 +1179,7 @@ with tab_entry:
                 st.error(f"出走表OCRエラー: {e}")
 
 with tab_choku:
-    st.caption(f"反映先: {venue} {race_no}")
+    st.caption(f"反映先: {venue} {race_no} ／ 現在気象: {wind_dir} {wind_speed:.1f}m")
     if st.session_state.get("last_choku_msg"):
         st.info(st.session_state["last_choku_msg"])
     choku_nonce = st.session_state.get("choku_ocr_nonce", 0)
@@ -1106,13 +1216,13 @@ with tab_choku:
                     st.session_state["ctrl_wind_dir"] = mapped_wd
                     st.session_state["pending_wind_dir"] = mapped_wd
                 boats_raw = parsed_c.get("boats") or []
-                cnt = apply_boat_records(boats_raw, venue, race_no)
-                if cnt == 0 and ws_val is None:
+                cnt = apply_boat_records(boats_raw, venue, race_no, base_master=base_master)
+                if cnt == 0 and ws_val is None and mapped_wd is None:
                     st.error("直前情報を抽出できませんでした。画像枚数や画質を確認してください。")
                 else:
                     save_persistent_store()
                     st.session_state["choku_ocr_nonce"] = choku_nonce + 1
-                    st.session_state["last_choku_msg"] = f"直前反映: {venue} {race_no}（{cnt}艇 / 風速 {ws_val}）"
+                    st.session_state["last_choku_msg"] = f"直前反映: {venue} {race_no}（{cnt}艇 / 風向 {mapped_wd or wind_dir} / 風速 {ws_val}）"
                     st.rerun()
             except Exception as e:
                 st.error(f"直前情報OCRエラー: {e}")
@@ -1127,12 +1237,9 @@ with tab_choku:
         k_course = f"course_{venue}_{race_no}_{w}"
         k_ex_st = f"ex_st_{venue}_{race_no}_{w}"
 
-        cur_ex = float(parse_float_safe(st.session_state.get(k_ex, 6.80)) or 6.80)
-        cur_ex = max(6.40, min(7.50, cur_ex))
-        cur_tilt = float(parse_float_safe(st.session_state.get(k_tilt, 0.0)) or 0.0)
-        cur_tilt = max(-0.5, min(3.0, cur_tilt))
-        cur_course = int(parse_float_safe(st.session_state.get(k_course, w)) or w)
-        cur_course = max(1, min(6, cur_course))
+        cur_ex = max(6.40, min(7.50, float(parse_float_safe(st.session_state.get(k_ex, 6.80)) or 6.80)))
+        cur_tilt = max(-0.5, min(3.0, float(parse_float_safe(st.session_state.get(k_tilt, 0.0)) or 0.0)))
+        cur_course = max(1, min(6, int(parse_float_safe(st.session_state.get(k_course, w)) or w)))
         cur_ex_st = str(st.session_state.get(k_ex_st, ""))
 
         new_ex = c1.number_input("展示", 6.40, 7.50, value=cur_ex, step=0.01, format="%.2f", key=f"ui_{k_ex}_{choku_nonce}")
@@ -1143,11 +1250,24 @@ with tab_choku:
         st.session_state[k_ex] = new_ex
         st.session_state[k_tilt] = new_tilt
         st.session_state[k_course] = new_course
-        st.session_state[k_ex_st] = new_ex_st
+        st.session_state[k_ex_st] = normalize_ex_st_str(new_ex_st)
     save_persistent_store()
 
+    with st.expander("艇メモ連携JSON（確認・書出）", expanded=False):
+        export_obj = build_teimemo_export_payload(venue, race_no, wind_dir, wind_speed, stabilizer_enabled)
+        export_json = json.dumps(export_obj, ensure_ascii=False, indent=2)
+        st.download_button(
+            "連携JSONをダウンロード",
+            data=export_json.encode("utf-8"),
+            file_name=f"teimemo_{venue}_{race_no}.json",
+            mime="application/json",
+            use_container_width=True,
+        )
+        st.code(export_json, language="json")
+
 with tab_motor:
-    st.caption("削除ボタンを押すまで、この場のモーター情報は永続保存されます。")
+    csv_count = sum(1 for (v_k, _) in base_master.keys() if v_k == venue)
+    st.caption(f"{venue} CSVベース: {csv_count}機（前検タイム入力が最優先・削除するまで永続保存）")
     motor_nonce = st.session_state.get("motor_ocr_nonce", 0)
     up_motor = st.file_uploader(
         "モーター・前検タイム表スクショ（複数枚可）",
@@ -1203,10 +1323,30 @@ with tab_motor:
         st.rerun()
 
     rows = [
-        {"機No": m_no, "評価": info.get("motor_rank"), "2連率(%)": info.get("motor_rate2"), "前検": info.get("zenken_time"), "選手": info.get("player", "")}
+        {
+            "機No": m_no,
+            "評価": info.get("motor_rank"),
+            "2連率(%)": info.get("motor_rate2"),
+            "前検": info.get("zenken_time"),
+            "最高タイム": info.get("best_time", ""),
+            "選手": info.get("player", ""),
+        }
         for (v_k, m_no), info in sorted(motor_details.items(), key=lambda x: x[0][1])
         if v_k == venue
     ]
+    if not rows and csv_count > 0:
+        rows = [
+            {
+                "機No": m_no,
+                "評価": info.get("rank"),
+                "2連率(%)": info.get("rate2"),
+                "前検": None,
+                "最高タイム": info.get("best_time", ""),
+                "選手": "",
+            }
+            for (v_k, m_no), info in sorted(base_master.items(), key=lambda x: x[0][1])
+            if v_k == venue
+        ]
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
