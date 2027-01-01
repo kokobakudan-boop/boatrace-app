@@ -192,6 +192,29 @@ def rank_from_rate2(rate2: float | None) -> str:
     return "中堅"
 
 
+def build_teimemo_race_list(records: list[dict]) -> list[dict]:
+    """app.py の出走表レコードから 艇メモ（teimemo.html）用の6艇リストを生成する"""
+    race_list = []
+    for i, b in enumerate(records[:6]):
+        reg_class = str(b.get("reg_class") or "").strip()
+        m_reg = re.search(r"(\d{4})", reg_class)
+        m_cls = re.search(r"(A1|A2|B1|B2)", reg_class, re.IGNORECASE)
+        reg = m_reg.group(1) if m_reg else str(b.get("reg") or b.get("reg_no") or b.get("toban") or "").strip()
+        klass = m_cls.group(1).upper() if m_cls else str(b.get("klass") or b.get("class") or "B1").strip()
+        try:
+            frame = int(b.get("waku") or b.get("frame") or b.get("boat") or (i + 1))
+        except (TypeError, ValueError):
+            frame = i + 1
+        race_list.append({
+            "frame": frame,
+            "reg": reg,
+            "name": str(b.get("player") or b.get("name") or b.get("racer_name") or "").strip(),
+            "branch": str(b.get("branch") or "").strip(),
+            "klass": klass,
+        })
+    return race_list
+
+
 def get_gemini_api_key() -> str:
     try:
         key = st.secrets.get("GEMINI_API_KEY", "")
@@ -302,7 +325,7 @@ def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) 
         '    "water_temp": "7.0℃" or null,\n'
         '    "wave_height": "1cm" or null,\n'
         '    "arrow": "↑" or "↓" or "←" or "→" or null\n'
-        "  },\n"
+        '  },\n'
         '  "boats": [\n'
         '    {"waku": 1, "weight": 54.4, "ex_time": 6.79, "tilt": 0.0, "course": 1, "ex_st": "F.01"}\n'
         "  ]\n"
@@ -642,53 +665,44 @@ with tab_entry:
                 "Gemini APIキー（Secrets未設定時のみ）",
                 type="password",
                 key="runtime_gemini_api_key",
-                )
-if st.button("スクショから出走表を自動反映", type="primary", key=f"btn_entry_ocr_{venue}_{race_no}"):
-                api_key = get_gemini_api_key()
-                if not up_entry_imgs:
-                    st.warning("スクショ画像を1枚以上選択してください。")
-                elif not api_key:
-                    st.warning("Streamlit Secrets に GEMINI_API_KEY を設定するか、上の入力欄にキーを入れてください。")
-                else:
-                    try:
-                        with st.spinner("出走表を解析中（最大90秒）..."):
-                            img_payload = [(f.getvalue(), f.type or "image/png") for f in up_entry_imgs]
-                            parsed_e = extract_entry_from_images(img_payload, api_key)
+            )
+        if st.button("スクショから出走表を自動反映", type="primary", key=f"btn_entry_ocr_{venue}_{race_no}"):
+            api_key = get_gemini_api_key()
+            if not up_entry_imgs:
+                st.warning("スクショ画像を1枚以上選択してください。")
+            elif not api_key:
+                st.warning("Streamlit Secrets に GEMINI_API_KEY を設定するか、上の入力欄にキーを入れてください。")
+            else:
+                try:
+                    with st.spinner("出走表を解析中（最大90秒）..."):
+                        img_payload = [(f.getvalue(), f.type or "image/png") for f in up_entry_imgs]
+                        parsed_e = extract_entry_from_images(img_payload, api_key)
 
-                        det_v = normalize_venue_name(parsed_e.get("venue", ""))
-                        det_r = str(parsed_e.get("race_no") or "").strip().upper()
-                        target_v = det_v if (auto_sw_entry and det_v in VENUES_24) else venue
-                        target_r = det_r if (auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
+                    det_v = normalize_venue_name(parsed_e.get("venue", ""))
+                    det_r = str(parsed_e.get("race_no") or "").strip().upper()
+                    target_v = det_v if (auto_sw_entry and det_v in VENUES_24) else venue
+                    target_r = det_r if (auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
 
-                        if auto_sw_entry and det_v in VENUES_24:
-                            st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
-                        if auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]:
-                            st.session_state["pending_race_no"] = det_r
+                    if auto_sw_entry and det_v in VENUES_24:
+                        st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
+                    if auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]:
+                        st.session_state["pending_race_no"] = det_r
 
-                        boat_recs = parsed_e.get("boats") or []
-                        cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
+                    boat_recs = parsed_e.get("boats") or []
+                    cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
 
-                        st.session_state["current_race"] = [
-                            {
-                                "frame": int(b.get("frame") or b.get("boat") or b.get("waku") or (i + 1)),
-                                "reg": str(b.get("reg") or b.get("reg_no") or b.get("toban") or b.get("racer_id") or "").strip(),
-                                "name": str(b.get("name") or b.get("racer_name") or b.get("player_name") or "").strip(),
-                                "branch": str(b.get("branch") or "").strip(),
-                                "klass": str(b.get("klass") or b.get("class") or b.get("grade") or "").strip(),
-                            }
-                            for i, b in enumerate(boat_recs[:6])
-                        ]
+                    # 艇メモ（pages/2_艇メモ.py）へ自動連動
+                    st.session_state["current_race"] = build_teimemo_race_list(boat_recs)
 
-                        st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
-                        st.rerun()
-                    except Exception as e:
-                        st.error(f"出走表解析エラー: {e}")
+                    st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"出走表解析エラー: {e}")
 
-with t_mot:
-    st.markdown("#### モーター・ボート・前検タイム評価（スクショAI読取 ＆ テキスト）")
-    st.caption("公式HPの『モーター・ボート・前検タイム』順位表スクショを1〜複数枚アップすると、2連率・前検タイム・ランクを自動反映します。")
-
-            up_motor_imgs = st.file_uploader(
+    with t_mot:
+        st.markdown("#### モーター・ボート・前検タイム評価（スクショAI読取 ＆ テキスト）")
+        st.caption("公式HPの『モーター・ボート・前検タイム』順位表スクショを1〜複数枚アップすると、2連率・前検タイム・ランクを自動反映します。")
+        up_motor_imgs = st.file_uploader(
             "モーター・前検タイム表のスクショを選択（複数枚OK）",
             type=["png", "jpg", "jpeg", "webp"],
             accept_multiple_files=True,
@@ -860,6 +874,7 @@ with t_mot:
                     if meta_ws is not None:
                         st.session_state["pending_wind_speed"] = float(meta_ws)
                     cnt = apply_boat_records(records, target_v, target_r, player_memos, motor_memos, motor_details)
+                    st.session_state["current_race"] = build_teimemo_race_list(records)
                     st.success(f"{target_v} {target_r} に {cnt}艇分を反映しました。")
                     st.rerun()
             except Exception as e:
@@ -871,6 +886,7 @@ with t_mot:
             parsed = parse_entry_lines(entry_text)
             if parsed:
                 apply_boat_records(parsed, venue, race_no, player_memos, motor_memos, motor_details)
+                st.session_state["current_race"] = build_teimemo_race_list(parsed)
                 st.rerun()
     with t_pdf:
         up_pdf = st.file_uploader("出走表PDF", type=["pdf"], key=f"up_pdf_{venue}_{race_no}")
