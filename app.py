@@ -707,64 +707,82 @@ def render_exhibition_visual(boats: list[dict], wind_dir: str, wind_speed: float
     ex_vals = [float(b.get("ex_time", 6.80) or 6.80) for b in boats]
     best_ex = min(ex_vals) if ex_vals else 6.80
 
+    # 水面と黄色いスタートライン上の舟イラスト（SVG）
+    def boat_svg(fill: str, stroke: str) -> str:
+        return (
+            f'<svg width="46" height="22" viewBox="0 0 46 22" style="display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.28));">'
+            f'<path d="M4,11 L10,5 L32,5 L43,11 L32,17 L10,17 Z" fill="{fill}" stroke="{stroke}" stroke-width="1.8"/>'
+            f'<rect x="14" y="8" width="12" height="6" rx="2" fill="rgba(255,255,255,0.45)"/>'
+            f'<rect x="2" y="8" width="4" height="6" rx="1" fill="#0F172A"/>'
+            f'</svg>'
+        )
+
     rows_html = []
     for lane_idx, b in enumerate(by_course, start=1):
         w = int(b.get("waku", lane_idx))
         bg = WAKU_COLORS[w]
         fg = WAKU_TEXT_COLORS[w]
+        boat_stroke = "#0F172A" if w in (1, 5) else "#FFFFFF"
         ex = float(b.get("ex_time", 6.80) or 6.80)
         ex_diff = ex - best_ex
         st_txt = str(b.get("ex_st") or "-")
         is_f, st_val = parse_ex_st_value(st_txt)
 
+        # 黄色のスタートラインを right: 16% 付近に置き、STが早いほど右（ライン際・Fなら超える）に配置
         if is_f:
             st_color = "#EF4444"
-            st_pct = 96
+            boat_right_px = 6  # Fはスタートラインを飛び出す
         elif st_val is not None:
-            st_color = "#16A34A" if st_val <= 0.10 else ("#F59E0B" if st_val <= 0.18 else "#64748B")
-            st_pct = max(12, min(92, int((0.30 - st_val) / 0.25 * 85)))
+            st_color = "#15803D" if st_val <= 0.10 else ("#B45309" if st_val <= 0.18 else "#334155")
+            boat_right_px = max(24, min(115, int(24 + st_val * 290)))
         else:
-            st_color = "#94A3B8"
-            st_pct = 35
+            st_color = "#64748B"
+            boat_right_px = 70
 
-        bar_pct = max(25, min(100, int(100 - (ex_diff * 260))))
         ex_tag = "最速" if ex_diff <= 0.001 else f"+{ex_diff:.2f}"
         ex_badge_bg = "#DCFCE7" if ex_diff <= 0.001 else ("#FEF3C7" if ex_diff <= 0.04 else "#F1F5F9")
         ex_badge_fg = "#166534" if ex_diff <= 0.001 else ("#92400E" if ex_diff <= 0.04 else "#475569")
 
         rows_html.append(
-            f'<div style="display:grid;grid-template-columns:56px 1fr 118px;gap:8px;align-items:center;'
-            f'background:linear-gradient(90deg,rgba(2,132,199,0.08) 0%,rgba(255,255,255,0.95) 100%);'
-            f'border:1px solid #BAE6FD;border-radius:10px;padding:6px 10px;margin-bottom:5px;">'
-            f'<div style="display:flex;align-items:center;gap:5px;">'
-            f'<span style="font-size:11px;font-weight:800;color:#0369A1;">{lane_idx}C</span>'
+            f'<div style="display:grid;grid-template-columns:56px 1fr 64px 96px;gap:8px;align-items:center;'
+            f'border-bottom:1px solid rgba(255,255,255,0.45);padding:5px 8px;">'
+            # コース & 枠
+            f'<div style="display:flex;align-items:center;gap:4px;">'
+            f'<span style="font-size:11px;font-weight:900;color:#0C4A6E;">{lane_idx}C</span>'
             f'<span class="bc-waku" style="width:26px;height:26px;font-size:13px;background:{bg};color:{fg};">{w}</span>'
             f'</div>'
-            f'<div>'
-            f'<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:#0F172A;">'
-            f'<span>{b.get("player","")}</span>'
-            f'<span style="background:{ex_badge_bg};color:{ex_badge_fg};padding:0 6px;border-radius:5px;font-size:11px;">展示 {ex:.2f} ({ex_tag})</span>'
+            # 水面レーン＋舟＋黄色いスタートライン
+            f'<div style="position:relative;height:30px;overflow:hidden;border-radius:6px;'
+            f'background:linear-gradient(180deg,rgba(255,255,255,0.22) 0%,rgba(2,132,199,0.08) 100%);">'
+            f'<div style="position:absolute;top:0;bottom:0;right:26px;width:4px;background:#FACC15;box-shadow:0 0 4px rgba(250,204,21,0.9);"></div>'
+            f'<div style="position:absolute;top:4px;right:{boat_right_px}px;">{boat_svg(bg, boat_stroke)}</div>'
             f'</div>'
-            f'<div style="height:6px;background:#E2E8F0;border-radius:999px;margin-top:4px;overflow:hidden;">'
-            f'<div style="width:{bar_pct}%;height:100%;background:linear-gradient(90deg,#0284C7,#22C55E);"></div>'
-            f'</div>'
-            f'</div>'
-            f'<div>'
-            f'<div style="font-size:11px;font-weight:900;color:{st_color};text-align:right;">ST {st_txt}</div>'
-            f'<div style="height:7px;background:#E2E8F0;border-radius:999px;margin-top:3px;overflow:hidden;">'
-            f'<div style="width:{st_pct}%;height:100%;background:{st_color};"></div>'
-            f'</div>'
+            # ST表示
+            f'<div style="font-size:13px;font-weight:900;color:{st_color};text-align:center;'
+            f'background:rgba(255,255,255,0.88);border-radius:6px;padding:2px 4px;">{st_txt}</div>'
+            # 展示タイム
+            f'<div style="text-align:right;">'
+            f'<span style="display:inline-block;background:{ex_badge_bg};color:{ex_badge_fg};'
+            f'padding:2px 6px;border-radius:6px;font-size:11px;font-weight:800;">{ex:.2f} ({ex_tag})</span>'
             f'</div>'
             f'</div>'
         )
 
     wind_arrow = {"向かい": "⬅ 向かい", "追い": "➡ 追い", "左横": "⬆ 左横", "右横": "⬇ 右横"}.get(wind_dir, "● なし")
     return (
-        f'<div class="bc-panel">'
-        f'<div class="bc-panel-title">🚤 スタート展示・進入コース図 '
+        f'<div class="bc-panel" style="padding:12px 12px 10px 12px;">'
+        f'<div class="bc-panel-title">🚤 スタート展示（進入・STライン） '
         f'<span class="bc-pill bc-pill-orange">{wind_arrow} {wind_speed:.1f}m</span>'
         f'<span class="bc-pill bc-pill-green">最速展示 {best_ex:.2f}</span></div>'
+        f'<div style="border-radius:12px;overflow:hidden;border:2px solid #0284C7;'
+        f'background:linear-gradient(180deg,#7DD3FC 0%,#38BDF8 50%,#0EA5E9 100%);">'
+        f'<div style="display:grid;grid-template-columns:56px 1fr 64px 96px;gap:8px;padding:4px 8px;'
+        f'background:#0C4A6E;color:#FFFFFF;font-size:11px;font-weight:800;">'
+        f'<div>コース</div><div style="text-align:center;">並び（黄線＝スタートライン）</div>'
+        f'<div style="text-align:center;">ST</div><div style="text-align:right;">展示タイム</div>'
+        f'</div>'
         f'{"".join(rows_html)}'
+        f'</div>'
         f'</div>'
     )
 
