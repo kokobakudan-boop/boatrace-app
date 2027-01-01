@@ -30,7 +30,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
-      height: 100%;
+      min-height: 100%;
       background: radial-gradient(circle at top right, #112a38 0%, var(--bg-main) 45%);
       color: var(--text-main);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
@@ -56,85 +56,91 @@
     .course-bar-5 { background: #FACC15; }
     .course-bar-6 { background: #16A34A; }
 
-    .app-shell { max-width: 1280px; margin: 0 auto; padding: 20px 20px 64px; }
+    .app-shell { max-width: 1280px; margin: 0 auto; padding: 16px 14px 72px; }
 
     .topbar {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 16px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+      gap: 12px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
     }
 
-    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
     .brand-icon {
-      width: 42px; height: 42px; border-radius: 12px;
+      width: 38px; height: 38px; border-radius: 11px;
       background: linear-gradient(135deg, #14b8a6, #0284c7);
-      display: grid; place-items: center; font-weight: 800; font-size: 18px; color: #0b1120;
+      display: grid; place-items: center; font-weight: 800; font-size: 17px; color: #0b1120; flex-shrink: 0;
     }
-    .brand h1 { font-size: 20px; font-weight: 700; }
-    .brand p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .brand h1 { font-size: 18px; font-weight: 700; }
+    .brand p { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 
-    .top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .pill-badge {
-      font-size: 12px; padding: 6px 12px; border-radius: 999px;
+      font-size: 11px; padding: 6px 10px; border-radius: 999px;
       background: var(--bg-card); border: 1px solid var(--border); color: var(--text-muted);
     }
     .pill-badge strong { color: var(--accent); margin-left: 4px; }
 
     .btn {
       appearance: none; border: 1px solid var(--border-strong); background: var(--bg-card);
-      color: var(--text-main); padding: 8px 14px; border-radius: var(--radius-sm);
-      font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.16s ease;
+      color: var(--text-main); padding: 8px 12px; border-radius: var(--radius-sm);
+      font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.16s ease; min-height: 36px;
     }
     .btn:hover { background: var(--bg-card-hover); border-color: var(--accent); }
     .btn-primary { background: var(--accent); color: #062825; border-color: transparent; }
     .btn-primary:hover { background: var(--accent-hover); }
 
-    .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
     .tab-btn {
-      padding: 9px 16px; border-radius: 999px; border: 1px solid var(--border);
-      background: transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; cursor: pointer;
+      padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600; cursor: pointer; min-height: 36px;
     }
     .tab-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
-    .kpi-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px 16px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .kpi-card { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px 14px; }
     .kpi-label { font-size: 11px; color: var(--text-muted); }
-    .kpi-value { font-size: 24px; font-weight: 700; margin-top: 6px; }
-    .kpi-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
+    .kpi-value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .kpi-sub { font-size: 10px; color: var(--text-dim); margin-top: 3px; }
 
     .toolbar {
-      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
-      margin-bottom: 18px; background: var(--bg-surface); border: 1px solid var(--border);
-      border-radius: var(--radius-md); padding: 12px;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      margin-bottom: 14px; background: var(--bg-surface); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 10px;
     }
     .input, .select {
       background: var(--bg-main); border: 1px solid var(--border); color: var(--text-main);
-      padding: 9px 12px; border-radius: var(--radius-sm); font-size: 13px; outline: none;
+      padding: 9px 11px; border-radius: var(--radius-sm); font-size: 13px; outline: none; min-height: 38px;
     }
-    .search-input { flex: 1 1 220px; }
+    .search-input { flex: 1 1 190px; }
     .toggle-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 
     .dropzone {
-      border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md); padding: 16px;
-      text-align: center; background: rgba(22, 32, 50, 0.45); color: var(--text-muted); font-size: 13px; margin-bottom: 18px;
+      border: 1.5px dashed var(--border-strong); border-radius: var(--radius-md); padding: 12px;
+      text-align: center; background: rgba(22, 32, 50, 0.45); color: var(--text-muted); font-size: 12px; margin-bottom: 14px;
     }
     .dropzone.dragover { border-color: var(--accent); background: var(--accent-soft); color: var(--text-main); }
 
-    .racer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+    .racer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
     .racer-card {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg);
-      padding: 16px; cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;
-      display: flex; flex-direction: column; gap: 12px;
+      padding: 14px; cursor: pointer; transition: transform 0.15s ease, border-color 0.15s ease;
+      display: flex; flex-direction: column; gap: 10px;
     }
     .racer-card:hover { transform: translateY(-2px); border-color: var(--accent); background: var(--bg-card-hover); }
     .racer-card.is-zero { border-color: rgba(245, 158, 11, 0.45); }
+    .racer-card.frame-accent-1 { border-left: 4px solid #F8FAFC; }
+    .racer-card.frame-accent-2 { border-left: 4px solid #64748B; }
+    .racer-card.frame-accent-3 { border-left: 4px solid #EF4444; }
+    .racer-card.frame-accent-4 { border-left: 4px solid #2563EB; }
+    .racer-card.frame-accent-5 { border-left: 4px solid #FACC15; }
+    .racer-card.frame-accent-6 { border-left: 4px solid #16A34A; }
 
     .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
     .racer-reg { font-size: 11px; color: var(--text-muted); }
-    .racer-name { font-size: 18px; font-weight: 700; margin-top: 2px; }
-    .racer-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .racer-name { font-size: 17px; font-weight: 700; margin-top: 2px; }
+    .racer-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 
-    .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-    .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
+    .badges { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+    .badge { font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 6px; }
     .badge-a1 { background: rgba(20, 184, 166, 0.2); color: #5eead4; border: 1px solid rgba(20, 184, 166, 0.4); }
     .badge-a2 { background: rgba(59, 130, 246, 0.2); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
     .badge-b1 { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
@@ -142,17 +148,17 @@
     .badge-warn { background: var(--warn-soft); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4); }
 
     .stats-row {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
       background: rgba(11, 17, 32, 0.55); border: 1px solid var(--border); border-radius: var(--radius-sm);
-      padding: 9px; text-align: center;
+      padding: 8px; text-align: center;
     }
     .stat-label { font-size: 10px; color: var(--text-dim); }
-    .stat-val { font-size: 15px; font-weight: 700; margin-top: 2px; }
+    .stat-val { font-size: 14px; font-weight: 700; margin-top: 2px; }
 
-    .mini-courses { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; align-items: end; }
-    .mini-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .mini-courses { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; align-items: end; }
+    .mini-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .mini-bar-wrap {
-      width: 100%; height: 36px; display: flex; align-items: flex-end; justify-content: center;
+      width: 100%; height: 32px; display: flex; align-items: flex-end; justify-content: center;
       background: rgba(11, 17, 32, 0.45); border-radius: 5px; padding: 2px;
     }
     .mini-bar { width: 100%; border-radius: 3px; min-height: 4px; }
@@ -162,13 +168,13 @@
     }
 
     .card-note-preview {
-      font-size: 12px; color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 8px;
+      font-size: 12px; color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 7px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
 
-    .venue-panel { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; }
-    .venue-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
-    .venue-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; }
+    .venue-panel { background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; }
+    .venue-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+    .venue-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; }
 
     .drawer-backdrop {
       position: fixed; inset: 0; background: rgba(5, 10, 20, 0.65); backdrop-filter: blur(4px);
@@ -177,24 +183,30 @@
     .drawer-backdrop.open { display: flex; }
     .drawer {
       width: min(460px, 100%); height: 100%; background: var(--bg-surface); border-left: 1px solid var(--border);
-      padding: 22px; overflow-y: auto; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 18px;
+      padding: 18px; overflow-y: auto; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 14px;
     }
-    .drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
-    .close-btn { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main); width: 34px; height: 34px; border-radius: 10px; cursor: pointer; }
+    .drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+    .close-btn { background: var(--bg-card); border: 1px solid var(--border); color: var(--text-main); width: 36px; height: 36px; border-radius: 10px; cursor: pointer; flex-shrink: 0; }
 
-    .detail-chart { background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; }
-    .detail-bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; align-items: end; height: 130px; margin-top: 12px; }
-    .detail-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 6px; }
-    .detail-val { font-size: 11px; color: var(--text-muted); }
+    .detail-chart { background: var(--bg-main); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; }
+    .detail-bars { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; align-items: end; height: 120px; margin-top: 10px; }
+    .detail-col { display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; gap: 5px; }
+    .detail-val { font-size: 10px; color: var(--text-muted); }
     .detail-bar { width: 100%; border-radius: 5px 5px 3px 3px; min-height: 6px; }
-    .boat-label { font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 6px; }
+    .boat-label { font-size: 11px; font-weight: 800; padding: 3px 6px; border-radius: 6px; }
 
     .form-group { display: flex; flex-direction: column; gap: 6px; }
     .form-group label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
-    textarea.input { min-height: 92px; resize: vertical; line-height: 1.5; }
+    textarea.input { min-height: 88px; resize: vertical; line-height: 1.5; }
     .gap-box { border-radius: var(--radius-sm); padding: 10px 12px; font-size: 13px; border: 1px solid var(--border); background: var(--bg-card); }
-    .empty-state { text-align: center; padding: 40px 20px; color: var(--text-muted); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+    .empty-state { text-align: center; padding: 32px 16px; color: var(--text-muted); background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-lg); }
     .hidden { display: none !important; }
+
+    @media (max-width: 600px) {
+      .racer-grid { grid-template-columns: 1fr; }
+      .top-actions { width: 100%; }
+      .top-actions .btn { flex: 1 1 auto; text-align: center; }
+    }
   </style>
 </head>
 <body>
@@ -204,14 +216,14 @@
         <div class="brand-icon">艇</div>
         <div>
           <h1>艇メモ (TeiMemo)</h1>
-          <p>期替わり基準マスタ × 節間メモ・出走表連動ワークスペース</p>
+          <p>期替わり基準マスタ × 節間メモ・出走表連動</p>
         </div>
       </div>
       <div class="top-actions">
         <span class="pill-badge">適用期:<strong id="periodLabel" class="tabular">202504</strong></span>
         <button class="btn" id="btnToggleRaceMode" type="button">出走表モード: ON</button>
-        <button class="btn" id="btnExportJson" type="button">JSON書き出し</button>
-        <label class="btn btn-primary" for="fileInput" style="display:inline-flex;align-items:center;">fan*.txt 読込</label>
+        <button class="btn" id="btnExportJson" type="button">JSON書出</button>
+        <label class="btn btn-primary" for="fileInput" style="display:inline-flex;align-items:center;justify-content:center;">fan*.txt 読込</label>
         <input id="fileInput" type="file" accept=".txt,.json" class="hidden" />
       </div>
     </header>
@@ -225,12 +237,12 @@
     <section class="kpi-grid">
       <div class="kpi-card"><div class="kpi-label">表示対象選手</div><div class="kpi-value tabular" id="kpiTotal">0</div><div class="kpi-sub">マスタ／出走表連動</div></div>
       <div class="kpi-card"><div class="kpi-label">平均勝率 (出走有)</div><div class="kpi-value tabular" id="kpiAvgWin">0.00</div><div class="kpi-sub">母数0を除外して集計</div></div>
-      <div class="kpi-card"><div class="kpi-label">出走回数 0</div><div class="kpi-value tabular" id="kpiZeroCount" style="color:var(--warn);">0</div><div class="kpi-sub">復帰明け・要確認フラグ</div></div>
+      <div class="kpi-card"><div class="kpi-label">出走回数 0</div><div class="kpi-value tabular" id="kpiZeroCount" style="color:var(--warn);">0</div><div class="kpi-sub">復帰明け・要確認</div></div>
       <div class="kpi-card"><div class="kpi-label">節間メモ登録済</div><div class="kpi-value tabular" id="kpiMemoCount" style="color:var(--accent);">0</div><div class="kpi-sub">ギャップ判定対象</div></div>
     </section>
 
     <div id="dropzone" class="dropzone">
-      ここに <strong>fan2504.txt</strong>（または書き出した JSON）をドラッグ＆ドロップして取り込めます
+      ここに <strong>fan*.txt</strong> または書き出した <strong>JSON</strong> をドラッグ＆ドロップ（スマホは上の読込ボタン）
     </div>
 
     <main id="tab-racers">
@@ -243,21 +255,21 @@
         <select id="sortSelect" class="select">
           <option value="frameAsc">枠番順 (1〜6)</option><option value="winRateDesc">勝率が高い順</option><option value="regAsc">登録番号順</option><option value="c1Desc">1コース勝率順</option>
         </select>
-        <label class="toggle-label"><input id="hideZeroToggle" type="checkbox" />出走0を別枠に隔離</label>
+        <label class="toggle-label"><input id="hideZeroToggle" type="checkbox" />出走0を隔離</label>
       </div>
       <div id="racerGrid" class="racer-grid"></div>
     </main>
 
     <section id="tab-venues" class="hidden">
       <div class="venue-panel">
-        <h2 style="font-size:17px;">よく見る水面・エリア傾向 × 進入コース参照</h2>
+        <h2 style="font-size:16px;">よく見る水面・エリア傾向 × 進入コース参照</h2>
         <div class="venue-grid" id="venueGrid"></div>
       </div>
     </section>
 
     <section id="tab-zero" class="hidden">
-      <div class="venue-panel" style="margin-bottom:14px;">
-        <h2 style="font-size:17px;color:#fcd34d;">出走回数 0000 レコード（統計母数なし）</h2>
+      <div class="venue-panel" style="margin-bottom:12px;">
+        <h2 style="font-size:16px;color:#fcd34d;">出走回数 0000 レコード（統計母数なし）</h2>
       </div>
       <div id="zeroGrid" class="racer-grid"></div>
     </section>
@@ -268,7 +280,7 @@
       <div class="drawer-head">
         <div>
           <div class="racer-reg tabular" id="dReg">----</div>
-          <h2 id="dName" style="font-size:22px;margin-top:2px;">選手名</h2>
+          <h2 id="dName" style="font-size:20px;margin-top:2px;">選手名</h2>
           <div class="racer-meta" id="dMeta">支部 / 級別 / 期</div>
         </div>
         <button id="drawerClose" class="close-btn" type="button">✕</button>
@@ -279,7 +291,7 @@
         <div><div class="stat-label">出走回数</div><div class="stat-val tabular" id="dStarts">0</div></div>
       </div>
       <div class="detail-chart">
-        <div style="display:flex;justify-content:space-between;"><strong style="font-size:13px;">コース別基準勝率 (1C〜6C)</strong><span style="font-size:11px;color:var(--text-dim);">艇色カラー連動</span></div>
+        <div style="display:flex;justify-content:space-between;"><strong style="font-size:12px;">コース別基準勝率 (1C〜6C)</strong><span style="font-size:10px;color:var(--text-dim);">艇色カラー連動</span></div>
         <div class="detail-bars" id="dBars"></div>
       </div>
       <div class="form-group">
@@ -291,7 +303,7 @@
         <label for="dMemo">節間メモ</label>
         <textarea id="dMemo" class="input" placeholder="例: 行き足○、向かい風だとST遅れ気味。"></textarea>
       </div>
-      <div style="display:flex;gap:10px;">
+      <div style="display:flex;gap:8px;">
         <button id="btnSaveMemo" class="btn btn-primary" type="button" style="flex:1;">メモを保存</button>
         <button id="btnClearMemo" class="btn" type="button">クリア</button>
       </div>
@@ -301,14 +313,16 @@
   <script>
     const STORAGE_KEY = "teimemo_master_v1";
     const MEMO_KEY = "teimemo_notes_v1";
+    const RACE_SYNC_KEY = "teimemo_current_race_v1";
+
     const SAMPLE_DATA = {
       period: "202504",
       racers: [
         { reg: "3849", name: "中岡 正彦", branch: "香川", klass: "A1", term: 78, starts: 118, winRate: 6.72, rate2: 49.1, courses: [8.4, 6.9, 6.3, 5.8, 5.1, 4.4] },
-        { reg: "3783", name: "瓜生 正義", branch: "福岡", klass: "A1", term: 76, starts: 105, winRate: 7.24, rate2: 53.8, courses: [9.1, 7.6, 6.8, 6.1, 5.4, 4.8] },
         { reg: "3391", name: "鈴木 茂正", branch: "東京", klass: "B2", term: 63, starts: 0, winRate: 0.00, rate2: 0.0, courses: [0,0,0,0,0,0] }
       ]
     };
+
     const VENUES = [
       { name: "大村", area: "九州", c1Hint: "イン最上位", note: "1コース信頼度が非常に高い。" },
       { name: "徳山", area: "中国", c1Hint: "イン強め", note: "追い風・展示タイム比較が有効。" },
@@ -316,14 +330,31 @@
       { name: "鳴門", area: "四国", c1Hint: "センター警戒", note: "2・3・4コースの差し・まくり差し注意。" }
     ];
 
+    function readInitialRace() {
+      if (Array.isArray(window.__TEIMEMO_CURRENT_RACE__) && window.__TEIMEMO_CURRENT_RACE__.length) {
+        return window.__TEIMEMO_CURRENT_RACE__;
+      }
+      try {
+        const raw = localStorage.getItem(RACE_SYNC_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      } catch {}
+      return null;
+    }
+
+    const initialRace = readInitialRace();
     let state = {
       period: "202504",
       racers: [],
       memos: {},
-      selectedReg: null,
-      currentRace: Array.isArray(window.__TEIMEMO_CURRENT_RACE__) ? window.__TEIMEMO_CURRENT_RACE__ : null,
-      raceMode: Array.isArray(window.__TEIMEMO_CURRENT_RACE__) && window.__TEIMEMO_CURRENT_RACE__.length > 0
+      selectedKey: null,
+      currentRace: initialRace,
+      raceMode: Boolean(initialRace && initialRace.length)
     };
+
+    function memoKeyFor(r) {
+      return String(r.reg || "").trim() || `frame_${r.frame || 0}`;
+    }
 
     function loadState() {
       try {
@@ -361,20 +392,28 @@
     }
 
     function getMergedRacers() {
-      const masterMap = new Map(state.racers.map(r => [String(r.reg), r]));
+      const masterMap = new Map(state.racers.map(r => [String(r.reg).trim(), r]));
       if (!state.raceMode || !state.currentRace) return state.racers.map(r => ({ ...r }));
 
-      return state.currentRace.map((entry, i) => {
+      return state.currentRace.slice(0, 6).map((entry, i) => {
         const reg = String(entry.reg || "").trim();
         const frame = Number(entry.frame || i + 1);
-        const base = masterMap.get(reg);
-        if (base) return { ...base, frame };
+        const base = reg ? masterMap.get(reg) : null;
+        if (base) {
+          return {
+            ...base,
+            name: entry.name ? String(entry.name).trim() : base.name,
+            klass: entry.klass ? String(entry.klass).trim() : base.klass,
+            branch: entry.branch ? String(entry.branch).trim() : base.branch,
+            frame
+          };
+        }
         return {
-          reg: reg || String(1000 + i),
-          name: entry.name || `選手 ${reg}`,
-          branch: entry.branch || "未登録",
-          klass: entry.klass || "B1",
-          term: entry.term || 0,
+          reg,
+          name: String(entry.name || `枠${frame}選手`).trim(),
+          branch: String(entry.branch || "出走表").trim(),
+          klass: String(entry.klass || "B1").trim(),
+          term: Number(entry.term || 0),
           starts: 0,
           winRate: 0.0,
           rate2: 0.0,
@@ -401,24 +440,27 @@
     function populateBranches() {
       const sel = document.getElementById("branchFilter");
       const cur = sel.value;
-      const branches = [...new Set(state.racers.map(r => r.branch).filter(Boolean))].sort();
+      const branches = [...new Set(getMergedRacers().concat(state.racers).map(r => r.branch).filter(Boolean))].sort();
       sel.innerHTML = `<option value="">すべての支部</option>` + branches.map(b => `<option value="${b}">${b}</option>`).join("");
       sel.value = cur;
     }
 
     function buildCardHTML(r) {
       const isZero = r.starts === 0;
-      const memo = state.memos[r.reg]?.note || "";
-      const frameBadge = r.frame ? `<span class="badge boat-${r.frame}">${r.frame}号艇</span>` : "";
+      const key = memoKeyFor(r);
+      const memo = state.memos[key]?.note || "";
+      const frame = Number(r.frame || 0);
+      const frameBadge = frame >= 1 && frame <= 6 ? `<span class="badge boat-${frame}">${frame}号艇</span>` : "";
+      const frameAccent = frame >= 1 && frame <= 6 ? `frame-accent-${frame}` : "";
       const miniCourses = r.courses.map((val, idx) => {
         const c = idx + 1;
-        const h = Math.max(4, Math.min(32, Math.round((val / 10) * 32)));
+        const h = Math.max(4, Math.min(28, Math.round((val / 10) * 28)));
         return `<div class="mini-col"><div class="mini-bar-wrap"><div class="mini-bar course-bar-${c}" style="height:${isZero ? 4 : h}px;"></div></div><span class="boat-num boat-${c}">${c}</span></div>`;
       }).join("");
       return `
-        <article class="racer-card ${isZero ? "is-zero" : ""}" data-reg="${r.reg}">
+        <article class="racer-card ${frameAccent} ${isZero ? "is-zero" : ""}" data-key="${key}">
           <div class="card-head">
-            <div><div class="racer-reg tabular">#${r.reg}</div><div class="racer-name">${r.name}</div><div class="racer-meta">${r.branch}支部</div></div>
+            <div><div class="racer-reg tabular">${r.reg ? "#" + r.reg : "出走表同期"}</div><div class="racer-name">${r.name}</div><div class="racer-meta">${r.branch}支部</div></div>
             <div class="badges">${frameBadge}${classBadge(r.klass)}${isZero ? `<span class="badge badge-warn">出走0</span>` : ""}</div>
           </div>
           <div class="stats-row">
@@ -427,7 +469,7 @@
             <div><div class="stat-label">出走数</div><div class="stat-val tabular">${r.starts}</div></div>
           </div>
           <div class="mini-courses">${miniCourses}</div>
-          <div class="card-note-preview">${memo ? "📝 " + memo : "クリックして節間メモ・ギャップ比較"}</div>
+          <div class="card-note-preview">${memo ? "📝 " + memo : "タップして節間メモ・ギャップ比較"}</div>
         </article>`;
     }
 
@@ -454,7 +496,7 @@
 
       if (sort === "frameAsc") list.sort((a, b) => (a.frame || 99) - (b.frame || 99) || b.winRate - a.winRate);
       else if (sort === "winRateDesc") list.sort((a, b) => b.winRate - a.winRate);
-      else if (sort === "regAsc") list.sort((a, b) => Number(a.reg) - Number(b.reg));
+      else if (sort === "regAsc") list.sort((a, b) => Number(a.reg || 9999) - Number(b.reg || 9999));
       else if (sort === "c1Desc") list.sort((a, b) => (b.courses[0] || 0) - (a.courses[0] || 0));
 
       renderKPIs(list);
@@ -463,17 +505,18 @@
       const zeroList = getMergedRacers().filter(r => r.starts === 0);
       document.getElementById("zeroGrid").innerHTML = zeroList.length ? zeroList.map(buildCardHTML).join("") : `<div class="empty-state">出走0はありません。</div>`;
 
-      document.querySelectorAll(".racer-card").forEach(el => el.addEventListener("click", () => openDrawer(el.dataset.reg)));
+      document.querySelectorAll(".racer-card").forEach(el => el.addEventListener("click", () => openDrawer(el.dataset.key)));
     }
 
     function renderVenues() {
       document.getElementById("venueGrid").innerHTML = VENUES.map(v => `<div class="venue-card"><div style="display:flex;justify-content:space-between;"><strong>${v.name}</strong><span class="badge badge-a1">${v.c1Hint}</span></div><div style="font-size:11px;color:var(--text-dim);margin-top:4px;">${v.area}</div><p style="font-size:12px;color:var(--text-muted);margin-top:8px;">${v.note}</p></div>`).join("");
     }
 
-    function openDrawer(reg) {
-      const r = getMergedRacers().find(x => x.reg === reg); if (!r) return;
-      state.selectedReg = reg;
-      document.getElementById("dReg").textContent = `#${r.reg} / 適用期 ${state.period}`;
+    function openDrawer(key) {
+      const r = getMergedRacers().find(x => memoKeyFor(x) === key);
+      if (!r) return;
+      state.selectedKey = key;
+      document.getElementById("dReg").textContent = (r.reg ? `#${r.reg} / ` : "") + `適用期 ${state.period}`;
       document.getElementById("dName").textContent = (r.frame ? `${r.frame}号艇 ` : "") + r.name;
       document.getElementById("dMeta").textContent = `${r.branch}支部 ・ ${r.klass}`;
       document.getElementById("dWin").textContent = r.winRate.toFixed(2);
@@ -483,7 +526,7 @@
         const c = idx + 1; const pct = Math.max(6, Math.min(100, (val / 10) * 100));
         return `<div class="detail-col"><div class="detail-val tabular">${val.toFixed(1)}</div><div class="detail-bar course-bar-${c}" style="height:${r.starts === 0 ? 6 : pct}%;"></div><span class="boat-label boat-${c}">${c}C</span></div>`;
       }).join("");
-      const m = state.memos[reg] || { liveWin: "", note: "" };
+      const m = state.memos[key] || { liveWin: "", note: "" };
       document.getElementById("dLiveWin").value = m.liveWin;
       document.getElementById("dMemo").value = m.note;
       updateGapBox(r, m.liveWin);
@@ -498,7 +541,18 @@
       box.innerHTML = diff >= 0.6 ? `<strong style="color:#86efac;">▲ 上昇 (+${diff.toFixed(2)})</strong>` : diff <= -0.6 ? `<strong style="color:#fca5a5;">▼ 低下 (${diff.toFixed(2)})</strong>` : `<strong>■ 基準並 (${diff >= 0 ? "+" : ""}${diff.toFixed(2)})</strong>`;
     }
 
-    function closeDrawer() { document.getElementById("drawerBackdrop").classList.remove("open"); state.selectedReg = null; }
+    function closeDrawer() { document.getElementById("drawerBackdrop").classList.remove("open"); state.selectedKey = null; }
+
+    window.addEventListener("message", (event) => {
+      const data = event?.data;
+      if (data && data.type === "TEIMEMO_SYNC_RACE" && Array.isArray(data.race)) {
+        state.currentRace = data.race;
+        state.raceMode = data.race.length > 0;
+        try { localStorage.setItem(RACE_SYNC_KEY, JSON.stringify(data.race)); } catch {}
+        populateBranches();
+        renderRacers();
+      }
+    });
 
     document.getElementById("btnToggleRaceMode").addEventListener("click", () => {
       if (!state.currentRace || !state.currentRace.length) return;
@@ -522,15 +576,15 @@
 
     document.getElementById("drawerClose").addEventListener("click", closeDrawer);
     document.getElementById("drawerBackdrop").addEventListener("click", e => { if (e.target.id === "drawerBackdrop") closeDrawer(); });
-    document.getElementById("dLiveWin").addEventListener("input", e => { const r = getMergedRacers().find(x => x.reg === state.selectedReg); if (r) updateGapBox(r, e.target.value); });
+    document.getElementById("dLiveWin").addEventListener("input", e => { const r = getMergedRacers().find(x => memoKeyFor(x) === state.selectedKey); if (r) updateGapBox(r, e.target.value); });
     document.getElementById("btnSaveMemo").addEventListener("click", () => {
-      if (!state.selectedReg) return;
-      state.memos[state.selectedReg] = { liveWin: document.getElementById("dLiveWin").value, note: document.getElementById("dMemo").value.trim() };
+      if (!state.selectedKey) return;
+      state.memos[state.selectedKey] = { liveWin: document.getElementById("dLiveWin").value, note: document.getElementById("dMemo").value.trim() };
       saveMemos(); renderRacers(); closeDrawer();
     });
     document.getElementById("btnClearMemo").addEventListener("click", () => {
-      if (!state.selectedReg) return;
-      delete state.memos[state.selectedReg];
+      if (!state.selectedKey) return;
+      delete state.memos[state.selectedKey];
       saveMemos(); renderRacers(); closeDrawer();
     });
     document.getElementById("btnExportJson").addEventListener("click", () => {
@@ -560,5 +614,4 @@
     loadState(); populateBranches(); renderVenues(); renderRacers();
   </script>
 </body>
-</html>
 </html>
