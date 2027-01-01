@@ -18,7 +18,7 @@ with col1:
         type=["txt", "json"],
     )
 with col2:
-    height_px = st.number_input("表示高さ(px)", min_value=600, max_value=2200, value=1050, step=50)
+    height_px = st.number_input("表示高さ(px)", min_value=600, max_value=2400, value=1120, step=50)
 with col3:
     st.caption("マスタ状態")
     if MASTER_PATH.exists():
@@ -48,23 +48,49 @@ if not HTML_PATH.exists():
 
 html_text = HTML_PATH.read_text(encoding="utf-8")
 
+current_race = st.session_state.get("current_race")
+if isinstance(current_race, list) and len(current_race) > 0:
+    st.success(f"出走表連動中：{len(current_race)}艇を自動表示します")
+    race_payload = json.dumps(current_race, ensure_ascii=False)
+else:
+    race_payload = "null"
+    st.caption("※ app.py で出走表を読み込むと、ここに6艇が自動表示されます。")
+
+inject_scripts = []
+
 if uploaded is not None:
     raw = uploaded.getvalue().decode("utf-8", errors="ignore")
     if uploaded.name.endswith(".json"):
         payload = json.dumps(raw)
-        inject_script = f"""
+        inject_scripts.append(f"""
         <script>
-          window.addEventListener('DOMContentLoaded', () => {{
+          (function() {{
             try {{
               const data = JSON.parse({payload});
-              if (data.racers) localStorage.setItem('teimemo_master_v1', JSON.stringify({{period: data.period || '202504', racers: data.racers}}));
-              if (data.memos) localStorage.setItem('teimemo_notes_v1', JSON.stringify(data.memos));
+              if (Array.isArray(data.racers)) {{
+                localStorage.setItem('teimemo_master_v1', JSON.stringify({{
+                  period: data.period || '202504',
+                  racers: data.racers
+                }}));
+              }}
+              if (data.memos && typeof data.memos === 'object') {{
+                localStorage.setItem('teimemo_notes_v1', JSON.stringify(data.memos));
+              }}
             }} catch (e) {{ console.error(e); }}
-          }});
+          }})();
         </script>
-        """
-        html_text = html_text.replace("</body>", f"{inject_script}</body>")
+        """)
     else:
-        st.info("TXTは画面内のドロップゾーン、またはJSON書き出し済みのファイルを使うのが安全です。")
+        st.info("fan*.txt は画面内の「fan*.txt 読込」またはドロップゾーンからも取り込めます。")
+
+inject_scripts.append(f"""
+<script>
+  window.__TEIMEMO_CURRENT_RACE__ = {race_payload};
+</script>
+""")
+
+html_text = html_text.replace("</body>", "\n".join(inject_scripts) + "\n</body>")
+
+components.html(html_text, height=int(height_px), scrolling=True)
 
 components.html(html_text, height=int(height_px), scrolling=True)
