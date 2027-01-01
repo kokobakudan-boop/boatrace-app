@@ -588,7 +588,6 @@ def fallback_calc_scores(
 
 
 def calc_scores_safe(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken):
-    # 体重ペナルティを確実に反映させるため、体重差がある艇が含まれる場合は fallback を使用
     has_weight_penalty = any(float(b.get("weight", 52.0) or 52.0) >= 55.0 for b in boats)
     if stabilizer_enabled or has_weight_penalty or _logic_calc_scores is None:
         return fallback_calc_scores(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken)
@@ -813,7 +812,7 @@ def get_gemini_api_key() -> str:
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
-def cached_gemini_vision(images_digest: str, images_payload: tuple[tuple[bytes, str], ...], prompt_text: str, api_key: str) -> dict:
+def cached_gemini_vision(images_digest: str, images_payload: tuple[tuple[bytes, str], ...], prompt_text: str, api_key: str) -> dict | list:
     parts = [{"text": prompt_text}]
     for raw_bytes, mime_type in images_payload:
         parts.append({
@@ -848,7 +847,7 @@ def cached_gemini_vision(images_digest: str, images_payload: tuple[tuple[bytes, 
     raise RuntimeError(f"解析失敗: {last_err}")
 
 
-def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_key: str) -> dict:
+def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_key: str) -> dict | list:
     opt_tuple = tuple(optimize_image_for_api(b, m) for b, m in images)
     h = hashlib.sha256(prompt_text.encode("utf-8"))
     for b, _ in opt_tuple:
@@ -856,12 +855,18 @@ def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_ke
     return cached_gemini_vision(h.hexdigest(), opt_tuple, prompt_text, api_key)
 
 
+def as_dict_response(res) -> dict:
+    if isinstance(res, dict):
+        return res
+    return {}
+
+
 def extract_entry_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
         "競艇の出走表スクショから1〜6号艇をJSONのみで抽出。Rが不明ならnull。"
         'スキーマ: {"venue":null,"race_no":null,"boats":[{"waku":1,"player":"","reg_class":"","fl_text":"","avg_st":0.16,"nat_rate":6.92,"motor_no":45,"motor_rate2":41.44,"series_results":""}]}'
     )
-    return call_gemini_vision(images, prompt, api_key)
+    return as_dict_response(call_gemini_vision(images, prompt, api_key))
 
 
 def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
@@ -874,7 +879,7 @@ def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) 
         'スキーマ: {"weather":{"wind_dir":null,"wind_speed":null},'
         '"boats":[{"waku":1,"weight":52.1,"ex_time":7.06,"tilt":0.0,"course":1,"ex_st":".07"}]}'
     )
-    return call_gemini_vision(images, prompt, api_key)
+    return as_dict_response(call_gemini_vision(images, prompt, api_key))
 
 
 def extract_motor_table_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
@@ -882,20 +887,27 @@ def extract_motor_table_from_images(images: list[tuple[bytes, str]], api_key: st
         "競艇のモーター・前検タイム表スクショ（複数枚可）から全行をJSONのみで抽出。"
         'スキーマ: {"venue":null,"rows":[{"rank_order":1,"reg_no":"","player":"","player_class":"","motor_no":38,"motor_rate2":54.3,"boat_no":36,"boat_rate2":30.2,"zenken_time":6.65}]}'
     )
-    return call_gemini_vision(images, prompt, api_key)
+    return as_dict_response(call_gemini_vision(images, prompt, api_key))
 
 
 def extract_odds_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
-        "競艇の3連単オッズ表スクショ（複数枚可）から買い目とオッズ倍率をJSONのみで抽出。"
-        'スキーマ: {"venue":null,"race_no":null,"odds":[{"combo":"1-2-3","odds":3.0}]}'
+        "競艇の3連単オッズ一覧表（行=1着枠1..6、列ブロック=2着枠、各ブロック内の4行=3着枠）から全組み合わせを抽出。"
+        "「合成」「2単」は除外し、3連単倍率のみをcombo='1-2-3'形式で返すこと。"
+        "必ずJSONオブジェクト（配列直返し禁止）で出力すること。"
+        'スキーマ: {"venue":null,"race_no":null,"odds":[{"combo":"1-2-3","odds":9.1}]}'
     )
-    return call_gemini_vision(images, prompt, api_key)
+    res = call_gemini_vision(images, prompt, api_key)
+    if isinstance(res, list):
+        return {"odds": res}
+    return res if isinstance(res, dict) else {"odds": []}
 
 
 def apply_odds_records(records: list[dict], target_odds: dict[str, float]) -> int:
     applied = 0
     for rec in records or []:
+        if not isinstance(rec, dict):
+            continue
         combo = normalize_combo_key(str(rec.get("combo") or ""))
         if not combo:
             continue
@@ -912,6 +924,8 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str,
     base_master = base_master or {}
     applied = 0
     for rec in records or []:
+        if not isinstance(rec, dict):
+            continue
         w_num = parse_float_safe(rec.get("waku", 0))
         w = int(w_num) if w_num is not None else 0
         if w not in range(1, 7):
@@ -975,6 +989,8 @@ def apply_boat_records(records: list[dict], target_venue: str, target_race: str,
 def apply_motor_rows(rows: list[dict], target_venue: str, session_master: dict, motor_details: dict) -> int:
     applied = 0
     for r in rows or []:
+        if not isinstance(r, dict):
+            continue
         m_num = parse_float_safe(r.get("motor_no"))
         if m_num is None:
             continue
@@ -1225,7 +1241,8 @@ with tab_entry:
                 det_r = normalize_race_no(parsed.get("race_no"))
                 tv = det_v if det_v in VENUES_24 else venue
                 tr = det_r if det_r in RACE_OPTIONS else "〇R"
-                cnt = apply_boat_records(parsed.get("boats") or [], tv, tr, base_master=base_master)
+                boats_raw = parsed.get("boats") or parsed.get("entries") or []
+                cnt = apply_boat_records(boats_raw if isinstance(boats_raw, list) else [], tv, tr, base_master=base_master)
                 if cnt == 0:
                     st.error(f"艇データを抽出できませんでした（検出: {tv} {tr}）。")
                 else:
@@ -1255,7 +1272,7 @@ with tab_choku:
             try:
                 with st.spinner(f"{len(up_choku)}枚を解析中..."):
                     parsed_c = extract_chokuzen_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_choku], api_key)
-                wx = parsed_c.get("weather") or {}
+                wx = parsed_c.get("weather") if isinstance(parsed_c.get("weather"), dict) else {}
                 ws_val = parse_float_safe(wx.get("wind_speed"))
                 clamped_ws = None
                 if ws_val is not None:
@@ -1270,7 +1287,8 @@ with tab_choku:
                 )
                 if mapped_wd is not None:
                     st.session_state["pending_wind_dir"] = mapped_wd
-                cnt = apply_boat_records(parsed_c.get("boats") or [], venue, race_no, base_master=base_master)
+                boats_raw = parsed_c.get("boats") or []
+                cnt = apply_boat_records(boats_raw if isinstance(boats_raw, list) else [], venue, race_no, base_master=base_master)
                 if cnt == 0 and clamped_ws is None and mapped_wd is None:
                     st.error("直前情報を抽出できませんでした。")
                 else:
@@ -1325,7 +1343,8 @@ with tab_motor:
                 with st.spinner(f"{len(up_motor)}枚のモーター表を解析中..."):
                     parsed_mt = extract_motor_table_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_motor], api_key)
                 det_v = normalize_venue_name(parsed_mt.get("venue")) or venue
-                cnt = apply_motor_rows(parsed_mt.get("rows") or [], det_v, session_master, motor_details)
+                rows_raw = parsed_mt.get("rows") or []
+                cnt = apply_motor_rows(rows_raw if isinstance(rows_raw, list) else [], det_v, session_master, motor_details)
                 if cnt == 0:
                     st.error("モーター行を抽出できませんでした。")
                 else:
@@ -1381,8 +1400,14 @@ with tab_odds:
             try:
                 with st.spinner(f"{len(up_odds)}枚のオッズ表を解析中..."):
                     parsed_odds = extract_odds_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_odds], api_key)
+                if isinstance(parsed_odds, list):
+                    odds_records = parsed_odds
+                elif isinstance(parsed_odds, dict):
+                    odds_records = parsed_odds.get("odds") or parsed_odds.get("items") or []
+                else:
+                    odds_records = []
                 target_odds = odds_map.setdefault(odds_key, {})
-                cnt = apply_odds_records(parsed_odds.get("odds") or [], target_odds)
+                cnt = apply_odds_records(odds_records if isinstance(odds_records, list) else [], target_odds)
                 if cnt == 0:
                     st.error("オッズを抽出できませんでした。")
                 else:
