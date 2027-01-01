@@ -170,7 +170,26 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+    import streamlit.components.v1 as components
 
+components.html(
+    """
+    <script>
+    const doc = window.parent.document;
+    function disableSelectKeyboard() {
+        doc.querySelectorAll('div[data-baseweb="select"] input').forEach((el) => {
+            el.setAttribute('readonly', 'true');
+            el.setAttribute('inputmode', 'none');
+        });
+    }
+    disableSelectKeyboard();
+    const observer = new MutationObserver(disableSelectKeyboard);
+    observer.observe(doc.body, { childList: true, subtree: true });
+    </script>
+    """,
+    height=0,
+    width=0,
+)
 
 def norm_player_key(name: str) -> str:
     return str(name or "").replace(" ", "").replace("\u3000", "").strip()
