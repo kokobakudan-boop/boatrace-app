@@ -642,6 +642,7 @@ with tab_entry:
                 "Gemini APIキー（Secrets未設定時のみ）",
                 type="password",
                 key="runtime_gemini_api_key",
+                )
 if st.button("スクショから出走表を自動反映", type="primary", key=f"btn_entry_ocr_{venue}_{race_no}"):
                 api_key = get_gemini_api_key()
                 if not up_entry_imgs:
