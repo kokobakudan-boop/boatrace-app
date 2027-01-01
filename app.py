@@ -1,12 +1,20 @@
 import base64
 from datetime import datetime, timedelta, timezone
+import hashlib
+import io
 import itertools
 import json
+from pathlib import Path
 import re
 import urllib.error
 import urllib.request
 import pandas as pd
 import streamlit as st
+
+try:
+    from PIL import Image
+except Exception:
+    Image = None
 
 try:
     from logic import (
@@ -48,10 +56,12 @@ except Exception:
         return {}
 
 st.set_page_config(
-    page_title="艇メモ | 競艇日和×テレボート風 予想ノート",
+    page_title="艇メモ | 予想ノート",
     page_icon="🚤",
     layout="wide",
 )
+
+STORE_PATH = Path(".teimemo_store.json")
 
 WAKU_COLORS = {
     1: "#FFFFFF",
@@ -60,6 +70,15 @@ WAKU_COLORS = {
     4: "#2563EB",
     5: "#FACC15",
     6: "#16A34A",
+}
+
+WAKU_TEXT_COLORS = {
+    1: "#0F172A",
+    2: "#FFFFFF",
+    3: "#FFFFFF",
+    4: "#FFFFFF",
+    5: "#0F172A",
+    6: "#FFFFFF",
 }
 
 VENUES_24 = [
@@ -127,61 +146,21 @@ DEFAULTS = [
 st.markdown(
     """
     <style>
-    .stApp { background: linear-gradient(180deg, #E0F2FE 0%, #F1F5F9 260px, #F8FAFC 100%); }
-    .kb-hero { background: linear-gradient(125deg, #082F49 0%, #0C4A6E 45%, #0284C7 100%); color: #fff; padding: 18px 22px; border-radius: 16px; margin-bottom: 14px; }
-    .kb-hero-title { font-size: 25px; font-weight: 900; margin: 0; }
-    .kb-hero-desc { margin: 4px 0 0 0; font-size: 13px; color: #BAE6FD; }
-    .kb-honmei { background: linear-gradient(90deg, #ECFDF5 0%, #E0F2FE 100%); border: 1px solid #7DD3FC; border-left: 7px solid #0284C7; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
-    .kb-ana { background: linear-gradient(90deg, #FFF1F2 0%, #FEF3C7 100%); border: 1px solid #FDA4AF; border-left: 7px solid #E11D48; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
-    .kb-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; margin-right: 8px; }
-    .kb-b-honmei { background: #0284C7; color: #fff; }
-    .kb-b-ana { background: #E11D48; color: #fff; }
-    .kb-compact-card { background: #fff; border: 1px solid #CBD5E1; border-radius: 10px; padding: 9px 12px; margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .kb-waku { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; font-weight: 900; font-size: 14px; border: 1.5px solid #94A3B8; margin-right: 10px; flex-shrink: 0; }
-    .kb-chip { display: inline-block; background: #F1F5F9; color: #334155; border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600; margin-right: 4px; margin-top: 3px; }
-    .kb-chip-motor { display: inline-block; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700; margin-right: 4px; margin-top: 3px; }
-    .kb-chip-zk { display: inline-block; background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700; margin-right: 4px; margin-top: 3px; }
-    .kb-memo-player { display: inline-block; background: #FEF9C3; color: #854D0E; border: 1px solid #FDE047; border-radius: 6px; padding: 1px 7px; font-size: 11px; font-weight: 700; margin-right: 4px; margin-top: 3px; }
-    .kb-memo-motor { display: inline-block; background: #E0E7FF; color: #3730A3; border: 1px solid #A5B4FC; border-radius: 6px; padding: 1px 7px; font-size: 11px; font-weight: 700; margin-right: 4px; margin-top: 3px; }
-    .kb-f-alert { display: inline-block; background: #FEE2E2; color: #B91C1C; border-radius: 5px; padding: 1px 6px; font-size: 10px; font-weight: 800; margin-left: 5px; }
-    .kb-score-val { font-size: 20px; font-weight: 900; color: #0C4A6E; text-align: right; line-height: 1.1; }
-    .tb-sheet { background: #fff; border: 2px solid #0C4A6E; border-radius: 14px; overflow: hidden; margin-bottom: 12px; }
-    .tb-sheet-head { background: linear-gradient(90deg, #0C4A6E 0%, #0284C7 100%); color: #fff; padding: 9px 14px; font-size: 13px; font-weight: 800; display: flex; justify-content: space-between; }
-    .tb-grid { display: grid; grid-template-columns: 54px repeat(6, 1fr); border-top: 1px solid #CBD5E1; align-items: center; text-align: center; }
-    .tb-row-label { background: #F1F5F9; font-size: 12px; font-weight: 800; padding: 9px 4px; border-right: 1px solid #CBD5E1; }
-    .tb-cell { padding: 6px 3px; border-right: 1px solid #E2E8F0; }
-    .tb-ball { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; font-size: 14px; font-weight: 900; border: 2px solid #CBD5E1; color: #94A3B8; background: #F8FAFC; }
-    .tb-ball-on { border-color: #0F172A; transform: scale(1.05); }
-    .tb-points-bar { background: #F0F9FF; border-top: 1px solid #BAE6FD; padding: 9px 14px; display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; color: #0C4A6E; }
-    .bet-chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; background: #FFFFFF; border-top: 1px solid #E2E8F0; }
-    .bet-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; background: #F8FAFC; border: 1px solid #CBD5E1; color: #0F172A; }
-    .ana-box { background: #FFF1F2; border: 2px solid #E11D48; border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; }
-    .ana-title { font-size: 13px; font-weight: 900; color: #9F1239; display: flex; justify-content: space-between; margin-bottom: 6px; }
-    .st-board { background: repeating-linear-gradient(180deg, #8CD3F5 0px, #A6E1FA 18px, #7BC8EE 36px); border: 2px solid #1D4ED8; border-radius: 10px; overflow: hidden; margin-bottom: 12px; }
-    .st-head { background: #1D4ED8; color: #fff; font-weight: 800; text-align: center; padding: 6px; font-size: 13px; }
-    .st-row { display: grid; grid-template-columns: 44px 1fr 74px; align-items: center; border-top: 1px solid rgba(29, 78, 216, 0.22); padding: 6px 8px; }
-    .st-waku { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-weight: 900; border: 1.5px solid #334155; }
-    .st-lane { position: relative; height: 34px; display: flex; align-items: center; overflow: visible; }
-    .st-line { position: absolute; left: 84%; top: 0; bottom: 0; width: 3px; background: #FACC15; box-shadow: 0 0 0 1px rgba(180, 83, 9, 0.35); z-index: 1; }
-    .st-boat { position: relative; z-index: 2; padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 900; border: 1.5px solid #0F172A; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2); white-space: nowrap; }
-    .st-val { text-align: right; font-weight: 900; font-size: 13px; padding-left: 6px; }
-    .st-f { color: #DC2626; }
-    .wx-card { border: 2px solid #1E40AF; border-radius: 6px; overflow: hidden; background: linear-gradient(180deg, #7DD3FC 0%, #BAE6FD 72%, #E0F2FE 100%); margin-bottom: 12px; }
-    .wx-head { background: #1E40AF; color: #fff; font-weight: 800; font-size: 13px; text-align: center; padding: 6px 10px; }
-    .wx-body { padding: 12px 12px 10px 12px; }
-    .wx-top-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-    .wx-box { background: #FFFFFF; border: 1px solid #94A3B8; border-radius: 4px; padding: 5px 8px; text-align: center; font-size: 12px; font-weight: 800; color: #0F172A; }
-    .wx-wind-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 6px 0 10px 0; }
-    .wx-wind-box { background: #FFFFFF; border: 1.5px solid #64748B; border-radius: 4px; padding: 5px 14px; font-size: 13px; font-weight: 900; color: #0F172A; }
-    .wx-arrow { font-size: 32px; line-height: 1; color: #EA580C; margin-top: 4px; font-weight: 900; }
-    .wx-marks { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; color: #DC2626; border-bottom: 1.5px solid #94A3B8; padding-bottom: 2px; margin-bottom: 10px; }
-    .wx-stand { background: #E2E8F0; border-top: 1px solid #94A3B8; text-align: center; padding: 6px; font-size: 12px; font-weight: 800; color: #334155; }
-    .link-card { background: #fff; border: 1px solid #CBD5E1; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-    .link-title { font-weight: 900; font-size: 14px; color: #0C4A6E; }
-    .link-btn { display: inline-block; padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 800; text-decoration: none; margin-right: 4px; }
-    .link-top { background: #F1F5F9; color: #0F172A; border: 1px solid #CBD5E1; }
-    .link-motor { background: #0284C7; color: #fff; }
-    .link-choku { background: #16A34A; color: #fff; }
+    .stApp { background: #F8FAFC; }
+    .kb-hero { background: #0C4A6E; color: #fff; padding: 14px 18px; border-radius: 12px; margin-bottom: 10px; }
+    .kb-hero-title { font-size: 20px; font-weight: 900; margin: 0; }
+    .kb-hero-desc { margin: 2px 0 0 0; font-size: 12px; color: #BAE6FD; }
+    .kb-banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; border: 1px solid #CBD5E1; background: #FFFFFF; }
+    .kb-banner-ana { border-left: 6px solid #E11D48; background: #FFF1F2; }
+    .kb-banner-honmei { border-left: 6px solid #0284C7; background: #F0F9FF; }
+    .kb-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; margin-right: 6px; }
+    .kb-boat-card { background: #fff; border: 1px solid #CBD5E1; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .kb-waku { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; font-weight: 900; font-size: 14px; border: 1.5px solid #0F172A; flex-shrink: 0; }
+    .kb-chip { display: inline-block; background: #F1F5F9; color: #334155; border-radius: 6px; padding: 1px 6px; font-size: 11px; font-weight: 600; margin-right: 4px; margin-top: 2px; }
+    .kb-score { font-size: 18px; font-weight: 900; color: #0C4A6E; text-align: right; white-space: nowrap; }
+    .bet-chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    .bet-chip { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 8px; font-size: 13px; font-weight: 900; background: #FFFFFF; border: 1.5px solid #0F172A; color: #0F172A; }
+    .ana-box { background: #FFF1F2; border: 1.5px solid #E11D48; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -189,7 +168,7 @@ st.markdown(
 
 
 def norm_player_key(name: str) -> str:
-    return str(name).replace(" ", "").replace("\u3000", "").strip()
+    return str(name or "").replace(" ", "").replace("\u3000", "").strip()
 
 
 def normalize_venue_name(raw_name: str | None) -> str | None:
@@ -260,11 +239,116 @@ def build_teimemo_race_list(records: list[dict]) -> list[dict]:
         race_list.append({
             "frame": frame,
             "reg": reg,
-            "name": str(b.get("player") or b.get("name") or b.get("racer_name") or "").strip(),
+            "name": norm_player_key(str(b.get("player") or b.get("name") or b.get("racer_name") or "")),
             "branch": str(b.get("branch") or "").strip(),
             "klass": klass,
         })
     return race_list
+
+
+def load_persistent_store() -> dict:
+    if not STORE_PATH.exists():
+        return {}
+    try:
+        return json.loads(STORE_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def save_persistent_store() -> None:
+    try:
+        motor_details_serial = {
+            f"{v}__{m}": info
+            for (v, m), info in st.session_state.get("motor_details", {}).items()
+        }
+        session_motors_serial = {
+            f"{v}__{m}": info
+            for (v, m), info in st.session_state.get("session_motors", {}).items()
+        }
+        race_entries = {}
+        for k, v in st.session_state.items():
+            if isinstance(k, str) and k.startswith((
+                "player_", "motor_", "rank_", "style_", "ex_", "tilt_",
+                "weight_", "nat_", "series_", "reg_", "fl_", "st_", "ex_st_", "course_", "wx_meta_"
+            )):
+                race_entries[k] = v
+
+        payload = {
+            "venue_idx": st.session_state.get("ctrl_venue_idx", 23),
+            "race_no": st.session_state.get("ctrl_race_no", "1R"),
+            "wind_dir": st.session_state.get("ctrl_wind_dir", "なし"),
+            "wind_speed": st.session_state.get("ctrl_wind_speed", 2.0),
+            "stabilizer": st.session_state.get("ctrl_stabilizer", False),
+            "current_race": st.session_state.get("current_race", []),
+            "motor_details": motor_details_serial,
+            "session_motors": session_motors_serial,
+            "player_memos": st.session_state.get("player_memos", {}),
+            "motor_memos": st.session_state.get("motor_memos", {}),
+            "race_entries": race_entries,
+        }
+        STORE_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def restore_persistent_store_once() -> None:
+    if st.session_state.get("_store_restored"):
+        return
+    st.session_state["_store_restored"] = True
+    data = load_persistent_store()
+    if not data:
+        return
+
+    st.session_state.setdefault("ctrl_venue_idx", int(data.get("venue_idx", 23)))
+    st.session_state.setdefault("ctrl_race_no", data.get("race_no", "1R"))
+    st.session_state.setdefault("ctrl_wind_dir", data.get("wind_dir", "なし"))
+    st.session_state.setdefault("ctrl_wind_speed", float(data.get("wind_speed", 2.0)))
+    st.session_state.setdefault("ctrl_stabilizer", bool(data.get("stabilizer", False)))
+    if data.get("current_race"):
+        st.session_state.setdefault("current_race", data["current_race"])
+
+    md_map = st.session_state.setdefault("motor_details", {})
+    for key_str, info in (data.get("motor_details") or {}).items():
+        if "__" in key_str:
+            v, m = key_str.split("__", 1)
+            try:
+                md_map[(v, int(m))] = info
+            except ValueError:
+                pass
+
+    sm_map = st.session_state.setdefault("session_motors", {})
+    for key_str, info in (data.get("session_motors") or {}).items():
+        if "__" in key_str:
+            v, m = key_str.split("__", 1)
+            try:
+                sm_map[(v, int(m))] = info
+            except ValueError:
+                pass
+
+    st.session_state.setdefault("player_memos", dict(data.get("player_memos") or {}))
+    st.session_state.setdefault("motor_memos", dict(data.get("motor_memos") or {}))
+
+    for k, v in (data.get("race_entries") or {}).items():
+        st.session_state.setdefault(k, v)
+
+
+def optimize_image_for_api(raw_bytes: bytes, mime_type: str) -> tuple[bytes, str]:
+    if Image is None:
+        return raw_bytes, mime_type or "image/jpeg"
+    try:
+        img = Image.open(io.BytesIO(raw_bytes))
+        img = img.convert("RGB")
+        # 実用ボーダーライン: 長辺1280px / JPEG品質75%
+        max_side = 1280
+        w, h = img.size
+        if max(w, h) > max_side:
+            scale = max_side / float(max(w, h))
+            img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=75, optimize=True)
+        return buf.getvalue(), "image/jpeg"
+    except Exception:
+        return raw_bytes, mime_type or "image/jpeg"
 
 
 def fallback_calc_scores(
@@ -296,18 +380,15 @@ def fallback_calc_scores(
         if w == 1:
             score += venue_in_bias
             if wind_dir == "向かい" and wind_speed >= 4.0:
-                wind_drop = (wind_speed - 3.0) * (1.2 if stabilizer_enabled else 2.2)
-                score -= min(12.0, wind_drop)
+                score -= min(12.0, (wind_speed - 3.0) * (1.2 if stabilizer_enabled else 2.2))
             elif wind_dir == "追い" and wind_speed >= 3.0:
                 score += min(6.0, wind_speed * 1.0)
         else:
             if wind_dir == "向かい" and wind_speed >= 4.0 and c in (2, 3, 4):
-                w_gain = (wind_speed - 3.0) * (1.0 if stabilizer_enabled else 1.6)
-                score += min(8.0, w_gain)
+                score += min(8.0, (wind_speed - 3.0) * (1.0 if stabilizer_enabled else 1.6))
             if c in (3, 4) and tilt >= 0.5:
                 score += 4.5
 
-        # 安定板使用時はスロー（進入1〜3コース）有利・ダッシュ（4〜6コース）やや減点
         if stabilizer_enabled:
             if c == 1:
                 score += 4.0
@@ -322,22 +403,23 @@ def fallback_calc_scores(
 
         score += (6.82 - ex) * 18.0
         if best_zenken is not None and b.get("zenken_time") is not None:
-            diff_z = float(b["zenken_time"]) - best_zenken
-            if diff_z <= 0.02:
+            if float(b["zenken_time"]) - best_zenken <= 0.02:
                 score += 4.0
 
         if st_val is not None:
             if st_val <= 0.08:
                 score += 5.0
+                st_tag = "ST速"
             elif st_val >= 0.22:
                 score -= 5.0
-            st_tag = "ST速" if st_val <= 0.08 else ("ST遅" if st_val >= 0.22 else "")
+                st_tag = "ST遅"
+            else:
+                st_tag = ""
         else:
             st_tag = ""
 
         if f_penalty_enabled and f_cnt > 0:
             score -= f_cnt * 6.5
-
         if bio_enabled and w in (3, 4, 5):
             score += 1.0
 
@@ -352,46 +434,21 @@ def fallback_calc_scores(
 
 
 def calc_scores_safe(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken):
-    # 安定板ON時はスロー補正込みの計算を優先
     if stabilizer_enabled or _logic_calc_scores is None:
-        return fallback_calc_scores(
-            boats, venue, wind_dir, wind_speed,
-            bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken
-        )
+        return fallback_calc_scores(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken)
     try:
         res = _logic_calc_scores(
-            boats,
-            venue=venue,
-            wind_dir=wind_dir,
-            wind_speed=wind_speed,
-            bio_enabled=bio_enabled,
-            f_penalty_enabled=f_penalty_enabled,
-            best_zenken=best_zenken,
+            boats, venue=venue, wind_dir=wind_dir, wind_speed=wind_speed,
+            bio_enabled=bio_enabled, f_penalty_enabled=f_penalty_enabled, best_zenken=best_zenken,
         )
         if isinstance(res, list) and len(res) == 6:
-            out = []
-            for b in res:
-                d = dict(b)
-                d.setdefault("f_count", parse_flying_count(d.get("fl_text", "")))
-                d.setdefault("st_tag", "")
-                out.append(d)
-            return out
+            return [{**b, "f_count": parse_flying_count(b.get("fl_text", "")), "st_tag": b.get("st_tag", "")} for b in res]
     except Exception:
         pass
-    return fallback_calc_scores(
-        boats, venue, wind_dir, wind_speed,
-        bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken
-    )
+    return fallback_calc_scores(boats, venue, wind_dir, wind_speed, bio_enabled, f_penalty_enabled, stabilizer_enabled, best_zenken)
 
 
-def calc_upset_probability(
-    ranked: list[dict],
-    venue: str,
-    wind_dir: str,
-    wind_speed: float,
-    stabilizer_enabled: bool = False,
-) -> float:
-    """穴・大穴発生確率（0〜100%）を推定する"""
+def calc_upset_probability(ranked: list[dict], venue: str, wind_dir: str, wind_speed: float, stabilizer_enabled: bool = False) -> float:
     top1 = ranked[0] if ranked else {}
     top2 = ranked[1] if len(ranked) > 1 else {}
     w1_boat = next((b for b in ranked if b.get("waku") == 1), {})
@@ -404,7 +461,6 @@ def calc_upset_probability(
         prob += 14.0
     elif gap < 8.0:
         prob += 6.0
-
     if w1_boat.get("f_count", 0) > 0:
         prob += 10.0
     if w1_boat.get("motor_rank") == "下位":
@@ -417,80 +473,51 @@ def calc_upset_probability(
         prob += 6.0
     elif venue in ("大村", "徳山"):
         prob -= 8.0
-
     return round(max(5.0, min(92.0, prob)), 1)
 
 
 def build_main_bets_exact(ranked: list[dict], points: int) -> tuple[list[str], str]:
-    """
-    指定点数（4, 5, 6点）の3連単買い目を生成する。
-    1号艇が最上位かつ接戦でない場合は、1頭軸の現実的な組み合わせを優先し、
-    4点選択時は最上位の4点に絞る。
-    """
     points = max(4, min(6, int(points)))
     top = [int(b["waku"]) for b in ranked[:4]]
     if len(top) < 4:
         top = [1, 2, 3, 4]
+    w1, w2, w3, w4 = top[0], top[1], top[2], top[3]
+    candidates, seen = [], set()
 
-    w1 = top[0]
-    w2 = top[1]
-    w3 = top[2]
-    w4 = top[3]
-
-    # ベース候補（重複なし・順列優先度順）
-    candidates: list[str] = []
-    seen: set[str] = set()
-
-    def add(combo: tuple[int, int, int]):
+    def add(combo):
         a, b, c = combo
         if len({a, b, c}) < 3:
             return
-        key = f"{a}-{b}-{c}"
-        if key not in seen:
-            seen.add(key)
-            candidates.append(key)
+        k = f"{a}-{b}-{c}"
+        if k not in seen:
+            seen.add(k)
+            candidates.append(k)
 
-    # 最上位軸の王道順
-    add((w1, w2, w3))
-    add((w1, w3, w2))
-    add((w1, w2, w4))
-    add((w1, w4, w2))
-    add((w1, w3, w4))
-    add((w2, w1, w3))
-    add((w3, w1, w2))
-    add((w2, w3, w1))
-
-    # 1号艇がランク外でも1枠が本線候補なら保険として混ぜる
+    for c in [(w1, w2, w3), (w1, w3, w2), (w1, w2, w4), (w1, w4, w2), (w1, w3, w4), (w2, w1, w3), (w3, w1, w2), (w2, w3, w1)]:
+        add(c)
     if w1 != 1:
         add((1, w1, w2))
         add((w1, 1, w2))
 
     selected = candidates[:points]
-    firsts = sorted({int(x.split("-")[0]) for x in selected})
-    seconds = sorted({int(x.split("-")[1]) for x in selected})
-    thirds = sorted({int(x.split("-")[2]) for x in selected})
-    form_str = f"{''.join(map(str, firsts))}-{''.join(map(str, seconds))}-{''.join(map(str, thirds))}"
-    return selected, form_str
+    f1 = "".join(map(str, sorted({int(x.split("-")[0]) for x in selected})))
+    f2 = "".join(map(str, sorted({int(x.split("-")[1]) for x in selected})))
+    f3 = "".join(map(str, sorted({int(x.split("-")[2]) for x in selected})))
+    return selected, f"{f1}-{f2}-{f3}"
 
 
 def build_upset_bets_unlimited(ranked: list[dict]) -> list[str]:
-    """穴・大穴確率40%以上時に出す買い目（点数制限なし）"""
     by_score = [int(b["waku"]) for b in ranked]
-    outsiders = [w for w in by_score if w >= 3]
-    if len(outsiders) < 2:
-        outsiders = [3, 4, 5, 6]
-
+    outsiders = [w for w in by_score if w >= 3] or [3, 4, 5, 6]
     axis_pool = outsiders[:3]
-    partner_pool = [w for w in by_score[:5]]
-    bets: list[str] = []
-    seen: set[str] = set()
-
+    partner_pool = by_score[:5]
+    bets, seen = [], set()
     for a, b, c in itertools.permutations(partner_pool, 3):
         if a in axis_pool and (b in axis_pool or c in axis_pool or a >= 4):
-            key = f"{a}-{b}-{c}"
-            if key not in seen:
-                seen.add(key)
-                bets.append(key)
+            k = f"{a}-{b}-{c}"
+            if k not in seen:
+                seen.add(k)
+                bets.append(k)
         if len(bets) >= 18:
             break
     return bets
@@ -506,167 +533,79 @@ def get_gemini_api_key() -> str:
     return str(st.session_state.get("runtime_gemini_api_key", "")).strip()
 
 
-def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_key: str) -> dict:
+@st.cache_data(show_spinner=False, ttl=3600)
+def cached_gemini_vision(images_digest: str, images_payload: tuple[tuple[bytes, str], ...], prompt_text: str, api_key: str) -> dict:
     parts = [{"text": prompt_text}]
-    for raw_bytes, mime_type in images:
+    for raw_bytes, mime_type in images_payload:
         parts.append({
             "inline_data": {
-                "mime_type": mime_type or "image/png",
+                "mime_type": mime_type or "image/jpeg",
                 "data": base64.b64encode(raw_bytes).decode("ascii"),
             }
         })
-
-    payload = {
-        "contents": [{"parts": parts}],
-        "generationConfig": {
-            "temperature": 0.1,
-            "responseMimeType": "application/json",
-        },
-    }
-
+    payload = {"contents": [{"parts": parts}], "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json"}}
     last_err = None
     for model_name in GEMINI_MODELS:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=90) as resp:
+            with urllib.request.urlopen(req, timeout=35) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
             candidates = body.get("candidates") or []
             if not candidates:
                 raise RuntimeError(f"{model_name} から候補が返りませんでした。")
-            text_out = "".join(
-                p.get("text", "")
-                for p in (candidates[0].get("content", {}).get("parts") or [])
-            ).strip()
+            text_out = "".join(p.get("text", "") for p in (candidates[0].get("content", {}).get("parts") or [])).strip()
             cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text_out, flags=re.IGNORECASE | re.DOTALL).strip()
             return json.loads(cleaned)
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="replace")
-            last_err = f"Gemini API HTTP {e.code} ({model_name}): {detail[:250]}"
+            last_err = f"HTTP {e.code} ({model_name}): {detail[:200]}"
             if e.code in (503, 429, 404, 504):
                 continue
             raise RuntimeError(last_err) from e
         except (TimeoutError, urllib.error.URLError) as e:
-            last_err = f"通信/タイムアウト ({model_name}): {e}"
+            last_err = f"通信エラー ({model_name}): {e}"
             continue
+    raise RuntimeError(f"解析失敗: {last_err}")
 
-    raise RuntimeError(f"すべてのモデルで失敗しました。最後のエラー: {last_err}")
+
+def call_gemini_vision(images: list[tuple[bytes, str]], prompt_text: str, api_key: str) -> dict:
+    opt_tuple = tuple(optimize_image_for_api(b, m) for b, m in images)
+    h = hashlib.sha256(prompt_text.encode("utf-8"))
+    for b, _ in opt_tuple:
+        h.update(b)
+    return cached_gemini_vision(h.hexdigest(), opt_tuple, prompt_text, api_key)
 
 
 def extract_entry_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
-    """BOAT RACE公式の出走表スクショ（1枚）または競艇日和系スクショから1〜6号艇を読み取る"""
     prompt = (
-        "あなたは競艇（ボートレース）の出走表スクショ読取アシスタントです。"
-        "添付されたスクショ（主にBOAT RACE公式HPの出走表1枚）から、開催場・レース番号・1〜6号艇の情報を厳密なJSONのみで返してください。\n"
-        "画面上部に場名がない場合は venue を null にしてください。不明な項目は null にしてください。\n"
-        "スキーマ:\n"
-        "{\n"
-        '  "venue": "大村" or null,\n'
-        '  "race_no": "12R" or null,\n'
-        '  "boats": [\n'
-        "    {\n"
-        '      "waku": 1,\n'
-        '      "player": "山口晃朋",\n'
-        '      "reg_class": "5269/A2",\n'
-        '      "fl_text": "F0/L0",\n'
-        '      "avg_st": 0.16,\n'
-        '      "nat_rate": 6.92,\n'
-        '      "motor_no": 45,\n'
-        '      "motor_rate2": 41.44,\n'
-        '      "series_results": "10-2-8-8"\n'
-        "    }\n"
-        "  ]\n"
-        "}\n"
-        "注意: 選手名の空白は詰めてください。数値は推測せず、見えない項目は null にしてください。"
+        "競艇の出走表スクショから1〜6号艇をJSONのみで抽出。"
+        'スキーマ: {"venue":null,"race_no":null,"boats":[{"waku":1,"player":"","reg_class":"","fl_text":"","avg_st":0.16,"nat_rate":6.92,"motor_no":45,"motor_rate2":41.44,"series_results":""}]}'
     )
     return call_gemini_vision(images, prompt, api_key)
 
 
 def extract_chokuzen_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
-    """直前情報スクショ（展示タイム・チルト・体重・スタート展示・気象）を読み取る"""
     prompt = (
-        "あなたは競艇（ボートレース）の直前情報スクショ読取アシスタントです。"
-        "添付画像から読み取れる情報を厳密なJSONのみで返してください（Markdownコードブロック不要）。"
-        "不明な項目は null にしてください。\n"
-        "スキーマ:\n"
-        "{\n"
-        '  "weather": {\n'
-        '    "time_label": "10R時点" or null,\n'
-        '    "wind_dir": "向かい" | "追い" | "左横" | "右横" | "なし" | null,\n'
-        '    "wind_speed": number or null,\n'
-        '    "air_temp": "2.0℃" or null,\n'
-        '    "weather": "曇り" or null,\n'
-        '    "water_temp": "7.0℃" or null,\n'
-        '    "wave_height": "1cm" or null,\n'
-        '    "arrow": "↑" or "↓" or "←" or "→" or null\n'
-        '  },\n'
-        '  "boats": [\n'
-        '    {"waku": 1, "weight": 53.7, "ex_time": 6.72, "tilt": 0.0, "course": 1, "ex_st": "F.01"}\n'
-        "  ]\n"
-        "}\n"
-        "スタート展示の並び順（上から1コース〜6コース）を course に反映し、"
-        "フライング表示は 'F.01' のように先頭に F を付けてください。"
+        "競艇の直前情報スクショ（複数枚可）から気象と1〜6号艇をJSONのみで抽出。"
+        'スキーマ: {"weather":{"time_label":null,"wind_dir":null,"wind_speed":null,"air_temp":null,"weather":null,"water_temp":null,"wave_height":null,"arrow":null},'
+        '"boats":[{"waku":1,"weight":53.7,"ex_time":6.72,"tilt":0.0,"course":1,"ex_st":"F.01"}]}'
     )
     return call_gemini_vision(images, prompt, api_key)
 
 
 def extract_motor_table_from_images(images: list[tuple[bytes, str]], api_key: str) -> dict:
     prompt = (
-        "あなたは競艇（ボートレース）公式HPの『モーター・ボート・前検タイム』一覧表の読取アシスタントです。"
-        "添付されたスクショから、表に載っている全行を漏れなく厳密なJSONのみで返してください。\n"
-        "スキーマ:\n"
-        "{\n"
-        '  "venue": "丸亀" or null,\n'
-        '  "rows": [\n'
-        "    {\n"
-        '      "rank_order": 1,\n'
-        '      "reg_no": "4459",\n'
-        '      "player": "片岡雅裕",\n'
-        '      "player_class": "A2",\n'
-        '      "motor_no": 38,\n'
-        '      "motor_rate2": 54.3,\n'
-        '      "boat_no": 36,\n'
-        '      "boat_rate2": 30.2,\n'
-        '      "zenken_time": 6.65\n'
-        "    }\n"
-        "  ]\n"
-        "}\n"
-        "注意: 選手名の空白は詰めてください。不明な項目は null にしてください。"
+        "競艇のモーター・前検タイム表から全行をJSONのみで抽出。"
+        'スキーマ: {"venue":null,"rows":[{"rank_order":1,"reg_no":"","player":"","player_class":"","motor_no":38,"motor_rate2":54.3,"boat_no":36,"boat_rate2":30.2,"zenken_time":6.65}]}'
     )
     return call_gemini_vision(images, prompt, api_key)
 
 
-def wind_arrow_for_dir(wind_dir: str, custom_arrow: str = "") -> str:
-    if custom_arrow:
-        return custom_arrow
-    return {"向かい": "↓", "追い": "↑", "左横": "←", "右横": "→", "なし": "・"}.get(wind_dir, "↑")
-
-
-def calc_boat_left_pct(course: int, ex_st_text: str) -> int:
-    is_f, val = parse_ex_st_value(ex_st_text)
-    line_pct = 84.0
-    if val is None:
-        return int(line_pct - 22 - (course - 1) * 2.0)
-    if is_f:
-        pos = line_pct + 4.0 + min(14.0, val * 140.0)
-        return max(88, min(99, int(round(pos))))
-    pos = line_pct - 1.5 - (val * 260.0) - ((course - 1) * 1.2)
-    return max(14, min(83, int(round(pos))))
-
-
-def apply_boat_records(
-    records: list[dict],
-    target_venue: str,
-    target_race: str,
-    player_memos: dict,
-    motor_memos: dict,
-    motor_details: dict,
-) -> int:
+def apply_boat_records(records: list[dict], target_venue: str, target_race: str) -> int:
+    player_memos = st.session_state.setdefault("player_memos", {})
+    motor_memos = st.session_state.setdefault("motor_memos", {})
+    motor_details = st.session_state.setdefault("motor_details", {})
     applied = 0
     for rec in records:
         try:
@@ -680,10 +619,8 @@ def apply_boat_records(
             p_name = norm_player_key(str(rec["player"]))
             if p_name:
                 st.session_state[f"player_{target_venue}_{target_race}_{w}"] = p_name
-                if rec.get("player_memo") is not None:
-                    pm = str(rec["player_memo"]).strip()
-                    if pm:
-                        player_memos[p_name] = pm
+                if rec.get("player_memo"):
+                    player_memos[p_name] = str(rec["player_memo"]).strip()
 
         if rec.get("motor_no") is not None:
             try:
@@ -694,18 +631,13 @@ def apply_boat_records(
                     existing = motor_details.get((target_venue, m_no), {})
                     if existing.get("motor_rate2") is None:
                         motor_details[(target_venue, m_no)] = {
-                            **existing,
-                            "motor_no": m_no,
-                            "motor_rate2": r2,
-                            "motor_rank": rank_from_rate2(r2),
+                            **existing, "motor_no": m_no, "motor_rate2": r2, "motor_rank": rank_from_rate2(r2)
                         }
                 md = motor_details.get((target_venue, m_no))
                 if md and rec.get("motor_rank") not in RANKS:
                     st.session_state[f"rank_{target_venue}_{target_race}_{w}"] = md.get("motor_rank", "中堅")
-                if rec.get("motor_memo") is not None:
-                    mm = str(rec["motor_memo"]).strip()
-                    if mm:
-                        motor_memos[f"{target_venue}_{m_no}"] = mm
+                if rec.get("motor_memo"):
+                    motor_memos[f"{target_venue}_{m_no}"] = str(rec["motor_memo"]).strip()
             except (TypeError, ValueError):
                 pass
 
@@ -722,42 +654,32 @@ def apply_boat_records(
         if rec.get("ex_st"):
             st.session_state[f"ex_st_{target_venue}_{target_race}_{w}"] = str(rec["ex_st"]).strip().upper()
 
-        for field, key_prefix, caster in [
-            ("avg_st", "st", float),
-            ("nat_rate", "nat", float),
-            ("weight", "weight", float),
-            ("ex_time", "ex", float),
-            ("tilt", "tilt", float),
-            ("course", "course", int),
+        for field, prefix, caster in [
+            ("avg_st", "st", float), ("nat_rate", "nat", float), ("weight", "weight", float),
+            ("ex_time", "ex", float), ("tilt", "tilt", float), ("course", "course", int),
         ]:
             val = rec.get(field)
             if val is not None and str(val).strip() != "":
                 try:
-                    st.session_state[f"{key_prefix}_{target_venue}_{target_race}_{w}"] = caster(val)
+                    st.session_state[f"{prefix}_{target_venue}_{target_race}_{w}"] = caster(val)
                 except (TypeError, ValueError):
                     pass
         applied += 1
+
+    # 艇メモ（pages/2_艇メモ.py）と同期
+    sync_boats = []
+    for w in range(1, 7):
+        sync_boats.append({
+            "waku": w,
+            "player": st.session_state.get(f"player_{target_venue}_{target_race}_{w}", ""),
+            "reg_class": st.session_state.get(f"reg_{target_venue}_{target_race}_{w}", ""),
+        })
+    st.session_state["current_race"] = build_teimemo_race_list(sync_boats)
+    save_persistent_store()
     return applied
 
 
-# ヘッダー
-st.markdown(
-    """
-    <div class="kb-hero">
-        <div class="kb-hero-title">艇メモ（公式出走表1枚＋直前1枚 運用版）</div>
-        <div class="kb-hero-desc">場タブ切替 × 出走表スクショ1枚 × 直前スクショ1枚 × モーター前検（節間使い回し） × 4〜6点可変買い目</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-base_master = load_motors_csv("data/motors.csv")
-session_master = st.session_state.setdefault("session_motors", {})
-merged_master = {**base_master, **session_master}
-
-motor_details: dict[tuple[str, int], dict] = st.session_state.setdefault("motor_details", {})
-player_memos: dict[str, str] = st.session_state.setdefault("player_memos", {})
-motor_memos: dict[str, str] = st.session_state.setdefault("motor_memos", {})
+restore_persistent_store_once()
 
 if "pending_venue_idx" in st.session_state:
     st.session_state["ctrl_venue_idx"] = st.session_state.pop("pending_venue_idx")
@@ -768,27 +690,29 @@ if "pending_wind_dir" in st.session_state:
 if "pending_wind_speed" in st.session_state:
     st.session_state["ctrl_wind_speed"] = st.session_state.pop("pending_wind_speed")
 
+st.markdown(
+    '<div class="kb-hero"><div class="kb-hero-title">艇メモ（永続同期・高速OCR版）</div>'
+    '<div class="kb-hero-desc">艇メモ連携・場/R保持・モーター永続化・複数枚直前対応（1280px/75%）</div></div>',
+    unsafe_allow_html=True,
+)
+
+base_master = load_motors_csv("data/motors.csv")
+session_master = st.session_state.setdefault("session_motors", {})
+merged_master = {**base_master, **session_master}
+motor_details: dict[tuple[str, int], dict] = st.session_state.setdefault("motor_details", {})
+player_memos: dict[str, str] = st.session_state.setdefault("player_memos", {})
+motor_memos: dict[str, str] = st.session_state.setdefault("motor_memos", {})
+
 with st.container(border=True):
-    c_v, c_r, c_wd, c_ws, c_b, c_f, c_st = st.columns([1.8, 0.85, 1.05, 0.95, 1.0, 1.0, 1.0])
-    venue_idx = c_v.selectbox(
-        "開催場（24場）",
-        options=list(range(len(VENUES_24))),
-        format_func=lambda i: f"{i + 1:02d} {VENUES_24[i]}",
-        index=23,
-        key="ctrl_venue_idx",
-    )
+    c_v, c_r, c_wd, c_ws, c_st = st.columns([2.0, 1.0, 1.1, 1.0, 1.0])
+    venue_idx = c_v.selectbox("開催場", range(len(VENUES_24)), format_func=lambda i: f"{i+1:02d} {VENUES_24[i]}", key="ctrl_venue_idx")
     venue = VENUES_24[venue_idx]
     race_no = c_r.selectbox("R", [f"{i}R" for i in range(1, 13)], key="ctrl_race_no")
     wind_dir = c_wd.selectbox("風向", WIND_DIRS, key="ctrl_wind_dir")
-    wind_speed = c_ws.number_input("風速(m)", 0.0, 15.0, 2.0, step=1.0, key="ctrl_wind_speed")
-    bio_enabled = c_b.toggle("バイオ補正", value=True, key="ctrl_bio")
-    f_penalty_enabled = c_f.toggle("F持ち減点", value=False, key="ctrl_f_pen")
-    stabilizer_enabled = c_st.toggle("安定板", value=False, key="ctrl_stabilizer")
+    wind_speed = c_ws.number_input("風速(m)", 0.0, 15.0, step=1.0, key="ctrl_wind_speed")
+    stabilizer_enabled = c_st.toggle("安定板", key="ctrl_stabilizer")
 
-wx_meta = st.session_state.setdefault(
-    f"wx_meta_{venue}_{race_no}",
-    {"time_label": f"{race_no}時点", "weather": "曇り", "air_temp": "2.0℃", "water_temp": "7.0℃", "wave_height": "1cm", "arrow": ""},
-)
+save_persistent_store()
 
 for waku, dp, dm, ds, dex, dtil, dw, dn, dsr, dreg, dfl, dst, dex_st, dcourse in DEFAULTS:
     st.session_state.setdefault(f"player_{venue}_{race_no}_{waku}", dp)
@@ -806,462 +730,193 @@ for waku, dp, dm, ds, dex, dtil, dw, dn, dsr, dreg, dfl, dst, dex_st, dcourse in
     st.session_state.setdefault(f"ex_st_{venue}_{race_no}_{waku}", dex_st)
     st.session_state.setdefault(f"course_{venue}_{race_no}_{waku}", dcourse)
 
-tab_pred, tab_entry, tab_choku, tab_memo, tab_links = st.tabs([
+if not st.session_state.get("current_race"):
+    st.session_state["current_race"] = build_teimemo_race_list([
+        {"waku": w, "player": st.session_state[f"player_{venue}_{race_no}_{w}"], "reg_class": st.session_state[f"reg_{venue}_{race_no}_{w}"]}
+        for w in range(1, 7)
+    ])
+
+tab_pred, tab_entry, tab_choku, tab_motor, tab_links = st.tabs([
     "🏆 予想・買い目",
-    "📋 出走・取込（出走表1枚）",
-    "⏱ 直前情報（展示1枚）",
-    "📝 備考・機力一覧",
+    "📋 出走表取込",
+    "⏱ 直前情報（複数枚可）",
+    "⚙ モーター保持",
     "🔗 公式リンク",
 ])
 
-# --- タブ2: 出走・取込 ---
-with tab_entry:
-    t_entry_ocr, t_mot, t_json, t_hp, t_pdf = st.tabs([
-        "出走表スクショAI（1枚）",
-        "モーター・前検（節間使い回し）",
-        "JSON/CSV取込",
-        "コピペ反映",
-        "出走表PDF",
-    ])
-
-    with t_entry_ocr:
-        st.markdown("#### 公式HPの出走表スクショ（1枚）から自動反映")
-        st.caption("上の『開催場』タブを合わせてから出走表1枚をアップしてください。艇メモ（`current_race`）にも自動連動します。")
-        up_entry_imgs = st.file_uploader(
-            "出走表スクショ（基本1枚・複数枚も可）",
-            type=["png", "jpg", "jpeg", "webp"],
-            accept_multiple_files=True,
-            key=f"up_entry_imgs_{venue}_{race_no}",
-        )
-        auto_sw_entry = st.checkbox("スクショ内に場名・Rが明記されている場合のみ自動切替", value=False, key="chk_entry_auto_sw")
-        if not get_gemini_api_key():
-            st.text_input("Gemini APIキー（Secrets未設定時のみ）", type="password", key="runtime_gemini_api_key")
-        if st.button("出走表スクショを反映", type="primary", key=f"btn_entry_ocr_{venue}_{race_no}"):
-            api_key = get_gemini_api_key()
-            if not up_entry_imgs:
-                st.warning("出走表スクショを1枚選択してください。")
-            elif not api_key:
-                st.warning("GEMINI_API_KEY を設定してください。")
-            else:
-                try:
-                    with st.spinner("出走表を解析中..."):
-                        img_payload = [(f.getvalue(), f.type or "image/png") for f in up_entry_imgs]
-                        parsed_e = extract_entry_from_images(img_payload, api_key)
-
-                    det_v = normalize_venue_name(parsed_e.get("venue"))
-                    det_r = str(parsed_e.get("race_no") or "").strip().upper()
-                    target_v = det_v if (auto_sw_entry and det_v in VENUES_24) else venue
-                    target_r = det_r if (auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
-
-                    if auto_sw_entry and det_v in VENUES_24:
-                        st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
-                    if auto_sw_entry and det_r in [f"{i}R" for i in range(1, 13)]:
-                        st.session_state["pending_race_no"] = det_r
-
-                    boat_recs = parsed_e.get("boats") or []
-                    cnt = apply_boat_records(boat_recs, target_v, target_r, player_memos, motor_memos, motor_details)
-                    st.session_state["current_race"] = build_teimemo_race_list(boat_recs)
-                    st.success(f"{target_v} {target_r} に出走表 {cnt}艇分を反映しました！")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"出走表解析エラー: {e}")
-
-    with t_mot:
-        st.markdown("#### モーター・前検タイム（節間1回取込で使い回し）")
-        up_motor_imgs = st.file_uploader(
-            "モーター・前検タイム表スクショ",
-            type=["png", "jpg", "jpeg", "webp"],
-            accept_multiple_files=True,
-            key=f"up_motor_imgs_{venue}",
-        )
-        if not get_gemini_api_key():
-            st.text_input("Gemini APIキー（Secrets未設定時のみ）", type="password", key="runtime_gemini_api_key")
-        if st.button("モーター・前検タイムを反映", type="primary", key=f"btn_motor_ocr_{venue}"):
-            api_key = get_gemini_api_key()
-            if not up_motor_imgs:
-                st.warning("スクショを選択してください。")
-            elif not api_key:
-                st.warning("GEMINI_API_KEY を設定してください。")
-            else:
-                try:
-                    with st.spinner("モーター・前検表を解析中..."):
-                        img_payload = [(f.getvalue(), f.type or "image/png") for f in up_motor_imgs]
-                        parsed_m = extract_motor_table_from_images(img_payload, api_key)
-
-                    rows = parsed_m.get("rows") or []
-                    saved_cnt = 0
-                    for r in rows:
-                        try:
-                            m_no = int(r.get("motor_no"))
-                        except (TypeError, ValueError):
-                            continue
-                        m_rate = float(r["motor_rate2"]) if r.get("motor_rate2") is not None else None
-                        b_no = int(r["boat_no"]) if r.get("boat_no") is not None else None
-                        b_rate = float(r["boat_rate2"]) if r.get("boat_rate2") is not None else None
-                        z_time = float(r["zenken_time"]) if r.get("zenken_time") is not None else None
-                        r_ord = int(r["rank_order"]) if r.get("rank_order") is not None else None
-                        p_nm = norm_player_key(r.get("player", ""))
-                        m_rank = rank_from_rate2(m_rate)
-
-                        motor_details[(venue, m_no)] = {
-                            "rank_order": r_ord,
-                            "motor_no": m_no,
-                            "motor_rate2": m_rate,
-                            "boat_no": b_no,
-                            "boat_rate2": b_rate,
-                            "zenken_time": z_time,
-                            "player": p_nm,
-                            "player_class": str(r.get("player_class", "")),
-                            "motor_rank": m_rank,
-                        }
-                        session_master[(venue, m_no)] = {
-                            "rate2": m_rate or 35.0,
-                            "comment": f"2連{m_rate:.1f}% 前検{z_time:.2f}" if (m_rate and z_time) else "",
-                        }
-                        if p_nm and m_no:
-                            st.session_state[f"motor_by_player_{venue}_{p_nm}"] = m_no
-                        for w in range(1, 7):
-                            cur_p = norm_player_key(st.session_state.get(f"player_{venue}_{race_no}_{w}", ""))
-                            if st.session_state.get(f"motor_{venue}_{race_no}_{w}") == m_no or (p_nm and cur_p == p_nm):
-                                st.session_state[f"motor_{venue}_{race_no}_{w}"] = m_no
-                                st.session_state[f"rank_{venue}_{race_no}_{w}"] = m_rank
-                        saved_cnt += 1
-                    st.success(f"{venue} のモーター・前検データを {saved_cnt}件 反映しました。")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"モーター表解析エラー: {e}")
-
-        st.divider()
-        mot_text = st.text_area("テキスト手入力（例: 38 54.3 前検6.65）", height=90, key=f"mt_{venue}_{race_no}")
-        if st.button("テキスト評価を反映", key=f"btn_mt_{venue}_{race_no}"):
-            parsed_lines = parse_motor_lines(venue, mot_text)
-            session_master.update(parsed_lines)
-            st.rerun()
-
-    with t_json:
-        up_data = st.file_uploader("JSON または CSV を選択", type=["json", "csv"], key=f"up_json_csv_{venue}_{race_no}")
-        raw_text_in = st.text_area("JSON を直接貼り付け", height=120, key=f"raw_json_{venue}_{race_no}")
-        if st.button("JSON / CSV を反映", type="primary", key=f"btn_json_csv_{venue}_{race_no}"):
-            try:
-                records = []
-                src = None
-                if up_data is not None:
-                    content = up_data.getvalue().decode("utf-8-sig")
-                    records = pd.read_csv(pd.io.common.StringIO(content)).to_dict(orient="records") if up_data.name.lower().endswith(".csv") else json.loads(content)
-                elif raw_text_in.strip():
-                    src = json.loads(raw_text_in)
-                if isinstance(src, dict):
-                    records = src.get("boats", [])
-                elif isinstance(src, list):
-                    records = src
-                cnt = apply_boat_records(records, venue, race_no, player_memos, motor_memos, motor_details)
-                st.session_state["current_race"] = build_teimemo_race_list(records)
-                st.success(f"{cnt}艇分を反映しました。")
-                st.rerun()
-            except Exception as e:
-                st.error(f"取込エラー: {e}")
-
-    with t_hp:
-        entry_text = st.text_area("1〜6号艇を貼り付け", height=140, key=f"et_{venue}_{race_no}")
-        if st.button("出走表を反映", type="primary", key=f"btn_et_{venue}_{race_no}"):
-            parsed = parse_entry_lines(entry_text)
-            if parsed:
-                apply_boat_records(parsed, venue, race_no, player_memos, motor_memos, motor_details)
-                st.session_state["current_race"] = build_teimemo_race_list(parsed)
-                st.rerun()
-
-    with t_pdf:
-        up_pdf = st.file_uploader("出走表PDF", type=["pdf"], key=f"up_pdf_{venue}_{race_no}")
-        if up_pdf is not None:
-            st.text_area("抽出テキスト", value=extract_text_from_pdf(up_pdf.getvalue()), height=120)
-
-    st.divider()
-    for waku in range(1, 7):
-        p_name = st.session_state[f"player_{venue}_{race_no}_{waku}"]
-        m_no = st.session_state[f"motor_{venue}_{race_no}_{waku}"]
-        with st.expander(f"{waku}号艇：{p_name}（機{m_no}）", expanded=False):
-            c1, c2, c3, c4 = st.columns([2, 1.1, 1.2, 1.4])
-            c1.text_input("選手", key=f"player_{venue}_{race_no}_{waku}")
-            c2.number_input("機No", 1, 150, 1, key=f"motor_{venue}_{race_no}_{waku}")
-            c3.selectbox("機力", RANKS, key=f"rank_{venue}_{race_no}_{waku}")
-            c4.selectbox("決まり手", STYLES, key=f"style_{venue}_{race_no}_{waku}")
-            c5, c6, c7, c8 = st.columns([1.1, 1.1, 1.2, 2.6])
-            c5.text_input("F/L", key=f"fl_{venue}_{race_no}_{waku}")
-            c6.number_input("平均ST", 0.01, 0.50, step=0.01, format="%.2f", key=f"st_{venue}_{race_no}_{waku}")
-            c7.number_input("全国勝率", 1.00, 10.00, step=0.01, format="%.2f", key=f"nat_{venue}_{race_no}_{waku}")
-            c8.text_input("今節成績", key=f"series_{venue}_{race_no}_{waku}")
-
-# --- タブ3: 直前情報（1枚運用） ---
-with tab_choku:
-    with st.container(border=True):
-        st.markdown("#### 直前情報スクショ（1枚）から一括反映")
-        up_imgs = st.file_uploader(
-            "直前情報スクショ（展示・スタート展示・気象）",
-            type=["png", "jpg", "jpeg", "webp"],
-            accept_multiple_files=True,
-            key=f"up_choku_imgs_{venue}_{race_no}",
-        )
-        if not get_gemini_api_key():
-            st.text_input("Gemini APIキー（Secrets未設定時のみ）", type="password", key="runtime_gemini_api_key")
-        if st.button("直前スクショを解析して反映", type="primary", key=f"btn_ocr_imgs_{venue}_{race_no}"):
-            api_key = get_gemini_api_key()
-            if not up_imgs:
-                st.warning("直前情報スクショを1枚選択してください。")
-            elif not api_key:
-                st.warning("GEMINI_API_KEY を設定してください。")
-            else:
-                try:
-                    with st.spinner("直前情報を解析中..."):
-                        img_payload = [(f.getvalue(), f.type or "image/png") for f in up_imgs]
-                        parsed_all = extract_chokuzen_from_images(img_payload, api_key)
-
-                    wx_data = parsed_all.get("weather") or {}
-                    if wx_data.get("wind_speed") is not None:
-                        st.session_state["pending_wind_speed"] = float(wx_data["wind_speed"])
-                    if wx_data.get("wind_dir") in WIND_DIRS:
-                        st.session_state["pending_wind_dir"] = wx_data["wind_dir"]
-                    for k in ["time_label", "weather", "air_temp", "water_temp", "wave_height", "arrow"]:
-                        if wx_data.get(k):
-                            wx_meta[k] = str(wx_data[k])
-
-                    boat_recs = parsed_all.get("boats") or []
-                    cnt = apply_boat_records(boat_recs, venue, race_no, player_memos, motor_memos, motor_details)
-                    st.success(f"{cnt}艇分の直前情報と気象を反映しました。")
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"直前解析エラー: {e}")
-
-    st.divider()
-    for waku in range(1, 7):
-        cc1, cc2, cc3, cc4, cc5, cc6 = st.columns([1.8, 1.1, 1.1, 1.0, 1.0, 1.1])
-        cc1.markdown(f"**{waku}号艇 {st.session_state[f'player_{venue}_{race_no}_{waku}']}**")
-        cc2.number_input("体重", 45.0, 65.0, step=0.1, format="%.1f", key=f"weight_{venue}_{race_no}_{waku}")
-        cc3.number_input("展示", 6.40, 7.20, step=0.01, format="%.2f", key=f"ex_{venue}_{race_no}_{waku}")
-        cc4.number_input("チルト", -0.5, 3.0, step=0.5, format="%.1f", key=f"tilt_{venue}_{race_no}_{waku}")
-        cc5.number_input("進入", 1, 6, step=1, key=f"course_{venue}_{race_no}_{waku}")
-        cc6.text_input("展示ST", key=f"ex_st_{venue}_{race_no}_{waku}")
-
-# スコア収集
-venue_zenkens = [
-    float(info["zenken_time"])
-    for (v_k, _), info in motor_details.items()
-    if v_k == venue and info.get("zenken_time") is not None
-]
+# スコア計算
+venue_zenkens = [float(info["zenken_time"]) for (v_k, _), info in motor_details.items() if v_k == venue and info.get("zenken_time") is not None]
 venue_best_zenken = min(venue_zenkens) if venue_zenkens else None
 
 boats = []
 for waku in range(1, 7):
     p_name = st.session_state[f"player_{venue}_{race_no}_{waku}"]
     m_no = st.session_state[f"motor_{venue}_{race_no}_{waku}"]
-    p_key = norm_player_key(p_name)
     md = motor_details.get((venue, m_no), {})
     m_rate2 = md.get("motor_rate2")
     if m_rate2 is None and (venue, m_no) in merged_master:
         m_rate2 = merged_master[(venue, m_no)].get("rate2")
-
     boats.append({
         "waku": waku,
         "player": p_name,
         "motor_no": m_no,
         "motor_rank": st.session_state[f"rank_{venue}_{race_no}_{waku}"],
         "motor_rate2": m_rate2,
-        "motor_order": md.get("rank_order"),
-        "boat_no": md.get("boat_no"),
-        "boat_rate2": md.get("boat_rate2"),
         "zenken_time": md.get("zenken_time"),
-        "style": st.session_state[f"style_{venue}_{race_no}_{waku}"],
         "ex_time": st.session_state[f"ex_{venue}_{race_no}_{waku}"],
         "tilt": st.session_state[f"tilt_{venue}_{race_no}_{waku}"],
         "weight": st.session_state[f"weight_{venue}_{race_no}_{waku}"],
         "nat_rate": st.session_state[f"nat_{venue}_{race_no}_{waku}"],
-        "series_results": st.session_state[f"series_{venue}_{race_no}_{waku}"],
         "reg_class": st.session_state[f"reg_{venue}_{race_no}_{waku}"],
         "fl_text": st.session_state[f"fl_{venue}_{race_no}_{waku}"],
         "avg_st": st.session_state[f"st_{venue}_{race_no}_{waku}"],
         "ex_st": st.session_state[f"ex_st_{venue}_{race_no}_{waku}"],
         "course": st.session_state[f"course_{venue}_{race_no}_{waku}"],
-        "player_memo": player_memos.get(p_key, ""),
-        "motor_memo": motor_memos.get(f"{venue}_{m_no}", ""),
     })
 
-ranked = calc_scores_safe(
-    boats, venue, wind_dir, wind_speed,
-    bio_enabled, f_penalty_enabled, stabilizer_enabled, venue_best_zenken
-)
+ranked = calc_scores_safe(boats, venue, wind_dir, wind_speed, True, False, stabilizer_enabled, venue_best_zenken)
 upset_prob = calc_upset_probability(ranked, venue, wind_dir, wind_speed, stabilizer_enabled)
 is_upset_zone = upset_prob >= 40.0
 
-if _logic_judge_race_type is not None:
-    try:
-        race_label, race_reason = _logic_judge_race_type(ranked, venue=venue)
-    except Exception:
-        race_label, race_reason = ("穴・波乱注意" if is_upset_zone else "本命レース"), f"波乱確率 {upset_prob:.0f}%"
-else:
-    race_label, race_reason = ("穴・波乱注意" if is_upset_zone else "本命レース"), f"波乱確率 {upset_prob:.0f}%"
-
-if _logic_suggest_scenario is not None:
-    try:
-        scenario = _logic_suggest_scenario(ranked, venue=venue, wind_dir=wind_dir, wind_speed=wind_speed)
-    except Exception:
-        scenario = f"1号艇軸の信頼度と気象（{wind_dir} {wind_speed:.1f}m）を勘案した展開。"
-else:
-    scenario = f"1号艇軸の信頼度と気象（{wind_dir} {wind_speed:.1f}m）を勘案した展開。"
-
-# --- タブ1: 予想・買い目 ---
 with tab_pred:
-    b_cls = "kb-b-ana" if is_upset_zone else "kb-b-honmei"
-    box_cls = "kb-ana" if is_upset_zone else "kb-honmei"
-    stab_badge = (
-        "<span class='kb-badge' style='background:#0F766E;color:#fff;margin-right:8px;'>安定板補正ON（1〜3C有利）</span>"
-        if stabilizer_enabled else ""
-    )
+    b_cls = "kb-banner-ana" if is_upset_zone else "kb-banner-honmei"
+    stab_txt = " ・ 安定板ON(1〜3C有利)" if stabilizer_enabled else ""
     st.markdown(
-        f"<div class='{box_cls}'><span class='kb-badge {b_cls}'>{race_label}（穴確率 {upset_prob:.0f}%）</span>"
-        f"{stab_badge}<span style='font-weight:800;'>{race_reason}</span>"
-        f"<div style='margin-top:5px;font-size:13px;'>💡 {scenario}</div></div>",
+        f'<div class="kb-banner {b_cls}"><b>{venue} {race_no}</b> — 穴確率 {upset_prob:.0f}%{stab_txt}</div>',
         unsafe_allow_html=True,
     )
 
-    left_col, right_col = st.columns([1.15, 1.0], gap="large")
+    st.markdown("#### 買い目（4〜6点切替）")
+    t4, t5, t6 = st.tabs(["4点", "5点", "6点"])
+    for tab_box, pts in [(t4, 4), (t5, 5), (t6, 6)]:
+        with tab_box:
+            bets, form_str = build_main_bets_exact(ranked, pts)
+            st.caption(f"フォーメーション目安: {form_str} / ¥{len(bets)*100:,}")
+            chips = "".join(f'<span class="bet-chip">{c}</span>' for c in bets)
+            st.markdown(f'<div class="bet-chip-wrap">{chips}</div>', unsafe_allow_html=True)
 
-    with left_col:
-        st.markdown(f"#### 📊 {venue} {race_no} 予想ランキング")
-        for idx, b in enumerate(ranked, start=1):
-            mark = "◎" if idx == 1 else ("○" if idx == 2 else ("▲" if idx == 3 else "△"))
-            bg = WAKU_COLORS[b["waku"]]
-            fg = "#0F172A" if b["waku"] in (1, 5) else "#FFFFFF"
-            f_html = f"<span class='kb-f-alert'>⚠F{b['f_count']}</span>" if b["f_count"] > 0 else ""
-            st_html = f"<span class='kb-f-alert'>{b['st_tag']}</span>" if b["st_tag"] else ""
-            m_rate_txt = f" {b['motor_rate2']:.1f}%" if b.get("motor_rate2") is not None else ""
-            motor_chip = f"<span class='kb-chip-motor'>⚙機{b['motor_no']}({b['motor_rank']}{m_rate_txt})</span>"
-            zk_chip = f"<span class='kb-chip-zk'>前検 {b['zenken_time']:.2f}</span>" if b.get("zenken_time") is not None else ""
-            st.markdown(
-                f"<div class='kb-compact-card'><div style='display:flex;align-items:flex-start;'>"
-                f"<span class='kb-waku' style='background:{bg};color:{fg};'>{b['waku']}</span>"
-                f"<div><div style='font-size:14px;font-weight:800;'>{mark} {b['player']}{f_html}{st_html}</div>"
-                f"<div>{motor_chip}{zk_chip}</div>"
-                f"<div><span class='kb-chip'>展示 {b['ex_time']:.2f}</span><span class='kb-chip'>ﾁﾙﾄ {b['tilt']:+.1f}</span>"
-                f"<span class='kb-chip'>展示ST {b['ex_st']}</span><span class='kb-chip'>進入 {b['course']}C</span></div></div></div>"
-                f"<div class='kb-score-val'>{b['score']:.1f}<span style='font-size:10px;color:#64748B;'> pt</span></div></div>",
-                unsafe_allow_html=True,
-            )
+    force_ana = st.checkbox("穴買い目を表示", value=False, key=f"force_ana_{venue}_{race_no}")
+    if is_upset_zone or force_ana:
+        ana_bets = build_upset_bets_unlimited(ranked)
+        ana_chips = "".join(f'<span class="bet-chip">{c}</span>' for c in ana_bets)
+        st.markdown(f'<div class="ana-box"><b>🔥 穴・大穴（点数制限なし）</b><div class="bet-chip-wrap">{ana_chips}</div></div>', unsafe_allow_html=True)
 
-    with right_col:
-        st.markdown("#### 🎯 買い目（4〜6点切替）")
-        pts_tab4, pts_tab5, pts_tab6 = st.tabs(["4点（最有力）", "5点", "6点"])
-        tab_pts_map = [(pts_tab4, 4), (pts_tab5, 5), (pts_tab6, 6)]
-
-        for t_box, pts in tab_pts_map:
-            with t_box:
-                bets, form_str = build_main_bets_exact(ranked, pts)
-                s1 = {int(x.split("-")[0]) for x in bets}
-                s2 = {int(x.split("-")[1]) for x in bets}
-                s3 = {int(x.split("-")[2]) for x in bets}
-
-                def row_html(label, sel):
-                    cells = []
-                    for w in range(1, 7):
-                        if w in sel:
-                            bg = WAKU_COLORS[w]
-                            fg = "#0F172A" if w in (1, 5) else "#FFFFFF"
-                            cells.append(f"<div class='tb-cell'><span class='tb-ball tb-ball-on' style='background:{bg};color:{fg};'>{w}</span></div>")
-                        else:
-                            cells.append(f"<div class='tb-cell'><span class='tb-ball'>{w}</span></div>")
-                    return f"<div class='tb-grid'><div class='tb-row-label'>{label}</div>{''.join(cells)}</div>"
-
-                chips_html = "".join(f"<span class='bet-chip tabular'>{c}</span>" for c in bets)
-                st.markdown(
-                    f"<div class='tb-sheet'><div class='tb-sheet-head'><span>3連単（{pts}点固定）</span><span>{form_str}</span></div>"
-                    f"{row_html('1着', s1)}{row_html('2着', s2)}{row_html('3着', s3)}"
-                    f"<div class='bet-chip-wrap'>{chips_html}</div>"
-                    f"<div class='tb-points-bar'><span>{len(bets)}点</span><span>¥{len(bets)*100:,}（100円均等）</span></div></div>",
-                    unsafe_allow_html=True,
-                )
-
-        force_upset_view = st.checkbox("穴・大穴買い目を強制表示する", value=False, key=f"chk_upset_{venue}_{race_no}")
-        if is_upset_zone or force_upset_view:
-            ana_bets = build_upset_bets_unlimited(ranked)
-            ana_chips = "".join(f"<span class='bet-chip tabular'>{c}</span>" for c in ana_bets)
-            st.markdown(
-                f"<div class='ana-box'>"
-                f"<div class='ana-title'><span>🔥 穴・大穴買い目（点数制限なし）</span><span>確率 {upset_prob:.0f}%</span></div>"
-                f"<div class='bet-chip-wrap' style='background:transparent;border:none;padding:4px 0;'>{ana_chips}</div>"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
-
-        arrow_ch = wind_arrow_for_dir(wind_dir, wx_meta.get("arrow", ""))
-        wind_label = f"風速 {wind_speed:.0f}m" if float(wind_speed).is_integer() else f"風速 {wind_speed:.1f}m"
+    st.markdown("#### 6艇スコア（枠色連動）")
+    for idx, b in enumerate(ranked, start=1):
+        w = b["waku"]
+        bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
+        mr = f" {b['motor_rate2']:.1f}%" if b.get("motor_rate2") is not None else ""
         st.markdown(
-            f"<div class='wx-card'>"
-            f"<div class='wx-head'>水面気象情報 {wx_meta.get('time_label', race_no + '時点')}</div>"
-            f"<div class='wx-body'>"
-            f"<div class='wx-top-row'><div class='wx-box'>気温 {wx_meta.get('air_temp', '2.0℃')}</div><div class='wx-box'>{wx_meta.get('weather', '曇り')}</div></div>"
-            f"<div class='wx-wind-wrap'><div class='wx-wind-box'>{wind_label}（{wind_dir}）</div><div class='wx-arrow'>{arrow_ch}</div></div>"
-            f"<div class='wx-marks'><span>▲</span><span>▲</span></div>"
-            f"<div class='wx-top-row' style='margin-bottom:0;'><div class='wx-box'>水温 {wx_meta.get('water_temp', '7.0℃')}</div><div class='wx-box'>波高 {wx_meta.get('wave_height', '1cm')}</div></div>"
-            f"</div><div class='wx-stand'>スタンド</div></div>",
+            f'<div class="kb-boat-card"><div style="display:flex;align-items:center;gap:10px;">'
+            f'<span class="kb-waku" style="background:{bg};color:{fg};">{w}</span>'
+            f'<div><b>{idx}. {b["player"]}</b> <span class="kb-chip">{b["reg_class"]}</span>'
+            f'<span class="kb-chip">機{b["motor_no"]}({b["motor_rank"]}{mr})</span>'
+            f'<span class="kb-chip">展{b["ex_time"]:.2f}</span><span class="kb-chip">ST {b["ex_st"]}</span></div></div>'
+            f'<div class="kb-score">{b["score"]:.1f}</div></div>',
             unsafe_allow_html=True,
         )
 
-        st_rows = []
-        for b in sorted(boats, key=lambda x: x["course"]):
-            w = b["waku"]
-            bg = WAKU_COLORS[w]
-            fg = "#0F172A" if w in (1, 5) else "#FFFFFF"
-            is_f, _ = parse_ex_st_value(b["ex_st"])
-            st_cls = "st-f" if is_f else ""
-            boat_left = calc_boat_left_pct(b["course"], b["ex_st"])
-            st_rows.append(
-                f"<div class='st-row'>"
-                f"<div class='st-waku' style='background:{bg};color:{fg};'>{w}</div>"
-                f"<div class='st-lane'><div class='st-line'></div>"
-                f"<div class='st-boat' style='background:{bg};color:{fg};position:absolute;left:{boat_left}%;transform:translateX(-85%);'>🚤 {w}</div></div>"
-                f"<div class='st-val {st_cls}'>{b['ex_st']}</div></div>"
-            )
-        st.markdown(
-            f"<div class='st-board'><div class='st-head'>スタート展示（並び・ST）</div>{''.join(st_rows)}</div>",
-            unsafe_allow_html=True,
-        )
+with tab_entry:
+    ocr_nonce = st.session_state.get("entry_ocr_nonce", 0)
+    up_entry = st.file_uploader("出走表スクショ（1枚）", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key=f"up_entry_{ocr_nonce}")
+    auto_sw = st.checkbox("場名・Rが読めたら自動切替", value=False, key="chk_auto_sw_entry")
+    if not get_gemini_api_key():
+        st.text_input("Gemini APIキー", type="password", key="runtime_gemini_api_key")
+    if st.button("出走表を反映", type="primary", use_container_width=True):
+        api_key = get_gemini_api_key()
+        if not up_entry or not api_key:
+            st.warning("画像とAPIキーを確認してください。")
+        else:
+            with st.spinner("解析中..."):
+                parsed = extract_entry_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_entry], api_key)
+            det_v = normalize_venue_name(parsed.get("venue"))
+            det_r = str(parsed.get("race_no") or "").strip().upper()
+            tv = det_v if (auto_sw and det_v in VENUES_24) else venue
+            tr = det_r if (auto_sw and det_r in [f"{i}R" for i in range(1, 13)]) else race_no
+            if auto_sw and det_v in VENUES_24:
+                st.session_state["pending_venue_idx"] = VENUES_24.index(det_v)
+            if auto_sw and det_r in [f"{i}R" for i in range(1, 13)]:
+                st.session_state["pending_race_no"] = det_r
+            cnt = apply_boat_records(parsed.get("boats") or [], tv, tr)
+            st.session_state["entry_ocr_nonce"] = ocr_nonce + 1
+            st.success(f"{tv} {tr} に {cnt}艇反映（艇メモ同期済）")
+            st.rerun()
 
-# --- タブ4: 備考・機力一覧 ---
-with tab_memo:
-    venue_motor_rows = [
-        {
-            "順位": info.get("rank_order"),
-            "機No": m_no,
-            "評価": info.get("motor_rank"),
-            "機2連率(%)": info.get("motor_rate2"),
-            "前検タイム": info.get("zenken_time"),
-            "艇No": info.get("boat_no"),
-            "艇2連率(%)": info.get("boat_rate2"),
-            "担当選手": info.get("player"),
-        }
-        for (v_k, m_no), info in sorted(motor_details.items(), key=lambda x: (x[1].get("rank_order") or 999, x[0][1]))
+    st.caption("※ スマホのギャラリー内スクショはブラウザ仕様上、自動削除できません。解析後は入力欄をクリアします。")
+
+with tab_choku:
+    choku_nonce = st.session_state.get("choku_ocr_nonce", 0)
+    up_choku = st.file_uploader("直前情報スクショ（複数枚まとめて可）", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True, key=f"up_choku_{choku_nonce}")
+    if not get_gemini_api_key():
+        st.text_input("Gemini APIキー", type="password", key="runtime_gemini_api_key")
+    if st.button("直前情報を一括反映", type="primary", use_container_width=True):
+        api_key = get_gemini_api_key()
+        if not up_choku or not api_key:
+            st.warning("画像とAPIキーを確認してください。")
+        else:
+            with st.spinner(f"{len(up_choku)}枚を解析中..."):
+                parsed_c = extract_chokuzen_from_images([(f.getvalue(), f.type or "image/jpeg") for f in up_choku], api_key)
+            wx = parsed_c.get("weather") or {}
+            if wx.get("wind_speed") is not None:
+                st.session_state["pending_wind_speed"] = float(wx["wind_speed"])
+            if wx.get("wind_dir") in WIND_DIRS:
+                st.session_state["pending_wind_dir"] = wx["wind_dir"]
+            cnt = apply_boat_records(parsed_c.get("boats") or [], venue, race_no)
+            st.session_state["choku_ocr_nonce"] = choku_nonce + 1
+            st.success(f"{cnt}艇の直前情報を反映しました。")
+            st.rerun()
+
+    for w in range(1, 7):
+        bg, fg = WAKU_COLORS[w], WAKU_TEXT_COLORS[w]
+        c0, c1, c2, c3, c4 = st.columns([0.9, 1.0, 1.0, 0.9, 1.1])
+        c0.markdown(f'<span class="kb-waku" style="background:{bg};color:{fg};">{w}</span>', unsafe_allow_html=True)
+        c1.number_input("展示", 6.40, 7.20, step=0.01, format="%.2f", key=f"ex_{venue}_{race_no}_{w}")
+        c2.number_input("チルト", -0.5, 3.0, step=0.5, format="%.1f", key=f"tilt_{venue}_{race_no}_{w}")
+        c3.number_input("進入", 1, 6, step=1, key=f"course_{venue}_{race_no}_{w}")
+        c4.text_input("展示ST", key=f"ex_st_{venue}_{race_no}_{w}")
+    save_persistent_store()
+
+with tab_motor:
+    st.caption("削除ボタンを押すまで、この場のモーター情報は永続保存されます。")
+    mot_paste = st.text_area("モーター評価貼り付け（例: 38 54.3 前検6.65）", height=90, key=f"mot_paste_{venue}")
+    col_m1, col_m2 = st.columns(2)
+    if col_m1.button("保存して反映", type="primary", use_container_width=True):
+        parsed_m = parse_motor_lines(venue, mot_paste)
+        session_master.update(parsed_m)
+        for (v_k, m_no), info in parsed_m.items():
+            if v_k == venue:
+                r2 = float(info.get("rate2", 35.0) or 35.0)
+                motor_details[(venue, m_no)] = {
+                    **motor_details.get((venue, m_no), {}),
+                    "motor_no": m_no,
+                    "motor_rate2": r2,
+                    "motor_rank": rank_from_rate2(r2),
+                }
+        save_persistent_store()
+        st.success(f"{venue} のモーター情報を保存しました。")
+        st.rerun()
+    if col_m2.button("この場のモーター情報を削除", use_container_width=True):
+        for k in [k for k in list(motor_details.keys()) if k[0] == venue]:
+            motor_details.pop(k, None)
+        for k in [k for k in list(session_master.keys()) if k[0] == venue]:
+            session_master.pop(k, None)
+        save_persistent_store()
+        st.info(f"{venue} のモーター情報を削除しました。")
+        st.rerun()
+
+    rows = [
+        {"機No": m_no, "評価": info.get("motor_rank"), "2連率(%)": info.get("motor_rate2"), "前検": info.get("zenken_time"), "選手": info.get("player", "")}
+        for (v_k, m_no), info in sorted(motor_details.items(), key=lambda x: x[0][1])
         if v_k == venue
     ]
-    if venue_motor_rows:
-        st.dataframe(pd.DataFrame(venue_motor_rows), hide_index=True, use_container_width=True)
-    else:
-        st.caption("この場のモーター・前検データは未取込です。")
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
 
-# --- タブ5: 公式リンク ---
 with tab_links:
     JST = timezone(timedelta(hours=9))
     today_hd = datetime.now(JST).strftime("%Y%m%d")
     cur_info = VENUE_LINKS[venue]
-    cur_code = cur_info["code"]
     r_num = int(race_no.replace("R", ""))
-
-    official_list = f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={r_num}&jcd={cur_code}&hd={today_hd}"
-    official_before = f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r_num}&jcd={cur_code}&hd={today_hd}"
-    official_index = "https://www.boatrace.jp/owpc/pc/race/index"
-    search_motor = f"https://www.google.com/search?q={venue}+モーター+前検タイム"
-
-    st.markdown(f"#### 🚤 {cur_code} {venue}（{race_no} / {today_hd}）")
-    b1, b2, b3, b4 = st.columns(4)
-    b1.link_button("📋 公式 出走表", official_list, use_container_width=True, type="primary")
-    b2.link_button("⏱ 公式 直前情報", official_before, use_container_width=True, type="primary")
-    b3.link_button("🔍 前検・モーター検索", search_motor, use_container_width=True)
-    b4.link_button("🏠 場 公式HPトップ", cur_info["top"], use_container_width=True)
-    st.link_button("📅 BOAT RACE公式 本日の開催一覧", official_index, use_container_width=False)
+    st.link_button("📋 公式 出走表", f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={r_num}&jcd={cur_info['code']}&hd={today_hd}", use_container_width=True, type="primary")
+    st.link_button("⏱ 公式 直前情報", f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={r_num}&jcd={cur_info['code']}&hd={today_hd}", use_container_width=True)
+    st.link_button("🏠 場 公式HP", cur_info["top"], use_container_width=True)
