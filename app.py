@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from itertools import permutations
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 import streamlit as st
 from PIL import Image
@@ -93,7 +93,11 @@ def now_str() -> str:
 
 
 def normalize_deadline(raw: Any) -> str:
-  s = str(raw or "").strip().translate(str.maketrans("：０１２３４５６７８９", ":0123456789"))
+  s = (
+      str(raw or "")
+      .strip()
+      .translate(str.maketrans("：０１２３４５６７８９", ":0123456789"))
+  )
   m = re.search(r"\b([01]?\d|2[0-3]):([0-5]\d)\b", s)
   if not m:
     return ""
@@ -106,16 +110,20 @@ def get_official_urls(venue: str, race_no: int, ymd: str) -> Dict[str, str]:
   place_int = int(code)
   return {
       "official_racelist": (
-          f"https://www.boatrace.jp/owpc/pc/race/racelist?rno={race_no}&jcd={code}&hd={ymd}"
+          "https://www.boatrace.jp/owpc/pc/race/racelist"
+          f"?rno={race_no}&jcd={code}&hd={ymd}"
       ),
       "official_before": (
-          f"https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={race_no}&jcd={code}&hd={ymd}"
+          "https://www.boatrace.jp/owpc/pc/race/beforeinfo"
+          f"?rno={race_no}&jcd={code}&hd={ymd}"
       ),
       "biyori_shusso": (
-          f"https://kyoteibiyori.com/race_shusso.php?place_no={place_int}&race_no={race_no}&hiduke={ymd}"
+          "https://kyoteibiyori.com/race_shusso.php"
+          f"?place_no={place_int}&race_no={race_no}&hiduke={ymd}"
       ),
       "biyori_tenkai": (
-          f"https://kyoteibiyori.com/race_tenkai.php?place_no={place_int}&race_no={race_no}&hiduke={ymd}"
+          "https://kyoteibiyori.com/race_tenkai.php"
+          f"?place_no={place_int}&race_no={race_no}&hiduke={ymd}"
       ),
       "biyori_top": "https://kyoteibiyori.com/",
       "venue_hp": info["hp"],
@@ -358,7 +366,7 @@ textarea {
     border-color: rgba(56, 189, 248, 0.35) !important;
 }
 button[kind="primary"] {
-    background: linear-gradient(90deg, #0284C7, #059669) !important;
+    background: linear-gradient(90deg, #EC4899, #0284C7) !important;
     border: none !important;
     color: #FFFFFF !important;
     font-weight: 800 !important;
@@ -584,7 +592,9 @@ def normalize_odds_payload(data: Any) -> Dict[str, float]:
 # ==========================================
 # スコア計算・男女別体重基準ペナルティ・買い目生成
 # ==========================================
-def calc_weight_penalty(weight: float, gender: str = "M") -> Tuple[float, str, float]:
+def calc_weight_penalty(
+    weight: float, gender: str = "M"
+) -> Tuple[float, str, float]:
   g = "F" if str(gender).upper() == "F" else "M"
   base = WEIGHT_BASELINE[g]
   diff = float(weight) - base
@@ -620,7 +630,9 @@ def score_boats(
       if isinstance(saved_m, dict) and saved_m.get("rate") is not None:
         motor_rate = float(saved_m["rate"])
 
-    weight = float(b.get("weight", WEIGHT_BASELINE[gender]) or WEIGHT_BASELINE[gender])
+    weight = float(
+        b.get("weight", WEIGHT_BASELINE[gender]) or WEIGHT_BASELINE[gender]
+    )
     ex_time = float(b.get("ex_time", 6.80) or 6.80)
     course = int(b.get("course", frame) or frame)
     ex_st = float(b.get("ex_st", 0.15) or 0.15)
@@ -675,7 +687,7 @@ def build_predictions(
     norm = max(0.0, min(100.0, norm))
     o = odds.get(code)
     if o and o > 0:
-      ana_score = (norm * 0.62) + min(40.0, (o ** 0.55) * 4.5)
+      ana_score = (norm * 0.62) + min(40.0, (o**0.55) * 4.5)
     else:
       outer_bonus = (0 if a == 1 else 14.0) + (a * 1.2) + (b * 0.6)
       ana_score = norm * 0.72 + outer_bonus
@@ -829,7 +841,6 @@ urls = get_official_urls(
     st.session_state.venue, st.session_state.race_no, ymd_now
 )
 
-# 開催場・締切入力のすぐ下に競艇日和リンクを常設
 st.markdown(
     f'<a class="biyori-btn" href="{urls["biyori_shusso"]}" target="_blank"'
     f' rel="noopener noreferrer">🌊 競艇日和（{st.session_state.venue}'
@@ -1062,7 +1073,8 @@ with tab2:
   st.markdown("### 📸 出走表・直前情報 スクショ一括OCR")
   st.caption(
       "出走表と直前情報のスクショをまとめて複数枚ドロップできます。"
-      "締切時刻（HH:MM）も拾えたら自動反映します。男女は基本「男」なので、女子選手は下の欄で「女」に切り替えてください。"
+      "締切時刻（HH:MM）も拾えたら自動反映します。男女は基本「男」なので、"
+      "女子選手は予想タブのトグルバーか下の欄で「女」に切り替えてください。"
   )
   race_files = st.file_uploader(
       "スクショを選択（複数枚OK）",
@@ -1102,7 +1114,11 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
     )
   with wc2:
     st.session_state.weather["wind_speed"] = st.number_input(
-        "風速(m)", 0.0, 20.0, float(st.session_state.weather["wind_speed"]), 0.5
+        "風速(m)",
+        0.0,
+        20.0,
+        float(st.session_state.weather["wind_speed"]),
+        0.5,
     )
   with wc3:
     st.session_state.weather["wave"] = st.number_input(
@@ -1121,7 +1137,8 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
     g_cur = "F" if str(b.get("gender", "M")).upper() == "F" else "M"
     g_label = "女" if g_cur == "F" else "男"
     with st.expander(
-        f"{f}号艇：{b['name']} [{g_label}]（展示 {float(b['ex_time']):.2f} / 体重 {float(b['weight']):.1f}kg）",
+        f"{f}号艇：{b['name']} [{g_label}]（展示 {float(b['ex_time']):.2f} /"
+        f" 体重 {float(b['weight']):.1f}kg）",
         expanded=(i == 0),
     ):
       r1 = st.columns([2, 1, 1, 1, 1])
@@ -1150,7 +1167,12 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
 
       r2 = st.columns(5)
       b["motor_rate"] = r2[0].number_input(
-          "モーター2連率", 0.0, 100.0, float(b["motor_rate"]), 0.1, key=f"b_mr_{f}"
+          "モーター2連率",
+          0.0,
+          100.0,
+          float(b["motor_rate"]),
+          0.1,
+          key=f"b_mr_{f}",
       )
       b["weight"] = r2[1].number_input(
           "体重(kg)", 40.0, 75.0, float(b["weight"]), 0.1, key=f"b_wt_{f}"
@@ -1234,7 +1256,9 @@ with tab3:
     if st.button(f"🗑️ {st.session_state.venue} のモーター情報を全削除"):
       st.session_state.store["motors"].pop(st.session_state.venue, None)
       save_store(st.session_state.store)
-      st.toast(f"{st.session_state.venue} のモーター情報を削除しました", icon="🗑️")
+      st.toast(
+          f"{st.session_state.venue} のモーター情報を削除しました", icon="🗑️"
+      )
       st.rerun()
 
 # ------------------------------------------
@@ -1326,7 +1350,9 @@ with tab5:
       int(def_res.get("payout", 1000) or 1000),
       10,
   )
-  res_kimarite = rc3.text_input("決まり手", value=str(def_res.get("kimarite", "")))
+  res_kimarite = rc3.text_input(
+      "決まり手", value=str(def_res.get("kimarite", ""))
+  )
   res_memo = st.text_input("振り返りメモ", value="")
 
   if st.button("💾 結果を照合して保存", type="primary"):
@@ -1421,11 +1447,22 @@ with tab5:
 # ------------------------------------------
 with tab6:
   st.markdown(
-      f"### 🔗 {st.session_state.venue} {st.session_state.race_no}R 公式・関連リンク"
+      f"### 🔗 {st.session_state.venue} {st.session_state.race_no}R"
+      " 公式・関連リンク"
   )
-  st.link_button("📄 公式 出走表", urls["official_racelist"], use_container_width=True)
-  st.link_button("⏱ 公式 直前情報", urls["official_before"], use_container_width=True)
-  st.link_button("🌊 競艇日和 出走表", urls["biyori_shusso"], use_container_width=True)
-  st.link_button("📈 競艇日和 展開", urls["biyori_tenkai"], use_container_width=True)
+  st.link_button(
+      "📄 公式 出走表", urls["official_racelist"], use_container_width=True
+  )
+  st.link_button(
+      "⏱ 公式 直前情報", urls["official_before"], use_container_width=True
+  )
+  st.link_button(
+      "🌊 競艇日和 出走表", urls["biyori_shusso"], use_container_width=True
+  )
+  st.link_button(
+      "📈 競艇日和 展開", urls["biyori_tenkai"], use_container_width=True
+  )
   st.link_button("🏠 競艇日和 トップ", urls["biyori_top"], use_container_width=True)
-  st.link_button(f"🏟 {st.session_state.venue} 公式HP", urls["venue_hp"], use_container_width=True)
+  st.link_button(
+      f"🏟 {st.session_state.venue} 公式HP", urls["venue_hp"], use_container_width=True
+  )
