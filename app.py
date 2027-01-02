@@ -235,11 +235,11 @@ a.biyori-btn {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    background: rgba(10, 26, 46, 0.92);
-    border: 1px solid rgba(56, 189, 248, 0.35);
+    background: rgba(10, 26, 46, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.45);
     border-radius: 12px;
     padding: 10px 14px;
-    margin: 8px 0 12px 0;
+    margin: 4px 0 8px 0;
 }
 .timer-label {
     font-size: 0.85rem;
@@ -357,7 +357,6 @@ a.biyori-btn {
     font-weight: 900;
     font-size: 0.85rem;
 }
-/* 入力欄とボタンの視認性統一 */
 div[data-baseweb="input"] input,
 textarea {
     background-color: #0F223A !important;
@@ -390,12 +389,12 @@ button[data-baseweb="tab"][aria-selected="true"] {
 }
 .form-pill {
     display: inline-block;
-    background: rgba(15, 23, 42, 0.75);
-    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.45);
     border-radius: 8px;
-    padding: 4px 10px;
-    font-size: 0.86rem;
-    font-weight: 700;
+    padding: 5px 11px;
+    font-size: 0.88rem;
+    font-weight: 800;
     color: #F8FAFC;
     margin: 4px 0 8px 0;
 }
@@ -878,60 +877,130 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 締切カウントダウン（5分前: 黄 / 3分前: 赤）
+# 締切カウントダウン（JST基準・5分前黄／3分前赤・iframe内完結）
 dl_display = st.session_state.deadline
 if dl_display:
   timer_html = f"""
-    <div class="timer-bar">
-      <div class="timer-label">⏳ 締切時刻 <b>{dl_display}</b>（JST）</div>
-      <div id="bc-countdown" class="timer-clock" data-deadline="{dl_display}">計算中...</div>
-    </div>
-    <script>
-      (function() {{
-        const el = document.getElementById("bc-countdown");
-        if (!el) return;
-        const dl = el.getAttribute("data-deadline") || "";
-        const parts = dl.split(":");
-        if (parts.length !== 2) return;
-        const targetH = parseInt(parts[0], 10);
-        const targetM = parseInt(parts[1], 10);
-
-        function tick() {{
-          const now = new Date();
-          const jstNow = new Date(now.toLocaleString("en-US", {{ timeZone: "Asia/Tokyo" }}));
-          const target = new Date(jstNow);
-          target.setHours(targetH, targetM, 0, 0);
-          const diffSec = Math.floor((target - jstNow) / 1000);
-
-          el.classList.remove("timer-warn", "timer-danger", "timer-expired");
-          if (diffSec <= 0) {{
-            el.textContent = "締切終了";
-            el.classList.add("timer-expired");
-            return;
-          }}
-          const mins = Math.floor(diffSec / 60);
-          const secs = diffSec % 60;
-          const mm = String(mins).padStart(2, "0");
-          const ss = String(secs).padStart(2, "0");
-          el.textContent = `残り ${{mm}}:${{ss}}`;
-          if (diffSec <= 180) {{
-            el.classList.add("timer-danger");
-          }} else if (diffSec <= 300) {{
-            el.classList.add("timer-warn");
-          }}
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <style>
+        html, body {{
+          margin: 0;
+          padding: 0;
+          background: transparent;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }}
-        tick();
-        if (window.__bcTimerId) clearInterval(window.__bcTimerId);
-        window.__bcTimerId = setInterval(tick, 1000);
-      }})();
-    </script>
+        .timer-bar {{
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          background: rgba(10, 26, 46, 0.96);
+          border: 1px solid rgba(56, 189, 248, 0.45);
+          border-radius: 12px;
+          padding: 10px 14px;
+          box-sizing: border-box;
+        }}
+        .timer-label {{
+          font-size: 0.9rem;
+          color: #CBD5E1;
+          font-weight: 700;
+        }}
+        .timer-clock {{
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 1.35rem;
+          font-weight: 900;
+          letter-spacing: 0.06em;
+          color: #38BDF8;
+        }}
+        .timer-warn {{ color: #FACC15 !important; }}
+        .timer-danger {{ color: #EF4444 !important; }}
+        .timer-expired {{ color: #94A3B8 !important; }}
+      </style>
+    </head>
+    <body>
+      <div class="timer-bar">
+        <div class="timer-label">⏳ 締切時刻 <b>{dl_display}</b>（JST）</div>
+        <div id="clock" class="timer-clock">--:--</div>
+      </div>
+      <script>
+        (function() {{
+          const el = document.getElementById("clock");
+          const parts = "{dl_display}".split(":");
+          const targetH = parseInt(parts[0], 10);
+          const targetM = parseInt(parts[1], 10);
+
+          function getJstParts() {{
+            const now = new Date();
+            const fmt = new Intl.DateTimeFormat("en-GB", {{
+              timeZone: "Asia/Tokyo",
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+              hour12: false
+            }});
+            const p = fmt.formatToParts(now);
+            const map = {{}};
+            for (const item of p) {{
+              if (item.type !== "literal") map[item.type] = parseInt(item.value, 10);
+            }}
+            return map;
+          }}
+
+          function tick() {{
+            const j = getJstParts();
+            const nowSec = j.hour * 3600 + j.minute * 60 + j.second;
+            const targetSec = targetH * 3600 + targetM * 60;
+            const diff = targetSec - nowSec;
+
+            el.classList.remove("timer-warn", "timer-danger", "timer-expired");
+            if (diff <= 0) {{
+              el.textContent = "締切終了";
+              el.classList.add("timer-expired");
+              return;
+            }}
+            const mins = Math.floor(diff / 60);
+            const secs = diff % 60;
+            el.textContent = "残り " + String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+            if (diff <= 180) {{
+              el.classList.add("timer-danger");
+            }} else if (diff <= 300) {{
+              el.classList.add("timer-warn");
+            }}
+          }}
+          tick();
+          setInterval(tick, 1000);
+        }})();
+      </script>
+    </body>
+    </html>
     """
 else:
   timer_html = """
-    <div class="timer-bar">
-      <div class="timer-label">⏳ 締切タイマー未設定（OCR自動反映 または 上の HH:MM に入力）</div>
-      <div class="timer-clock timer-expired">--:--</div>
-    </div>
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <style>
+        html, body { margin: 0; padding: 0; background: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        .timer-bar {
+          display: flex; align-items: center; justify-content: space-between; gap: 12px;
+          background: rgba(10, 26, 46, 0.96); border: 1px solid rgba(56, 189, 248, 0.35);
+          border-radius: 12px; padding: 10px 14px; box-sizing: border-box;
+        }
+        .timer-label { font-size: 0.85rem; color: #CBD5E1; font-weight: 700; }
+        .timer-clock { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.35rem; font-weight: 900; color: #94A3B8; }
+      </style>
+    </head>
+    <body>
+      <div class="timer-bar">
+        <div class="timer-label">⏳ 締切タイマー未設定（OCR自動反映 または 上の HH:MM に入力）</div>
+        <div class="timer-clock">--:--</div>
+      </div>
+    </body>
+    </html>
     """
 st.components.v1.html(timer_html, height=64)
 
@@ -1028,6 +1097,10 @@ with tab1:
   st.markdown(ao_html, unsafe_allow_html=True)
 
   with st.expander(f"🌀 煩悩目（21点以上：{len(preds['bonno'])}点）を開く"):
+    st.markdown(
+        f'<div class="form-pill">フォーメーション：{format_formation(preds["bonno"])}</div>',
+        unsafe_allow_html=True,
+    )
     bn_html = '<div class="bet-grid">'
     for x in preds["bonno"][:60]:
       o_txt = f"{x['odds']:.1f}倍" if x["odds"] else f"穴 {x['ana_score']}"
