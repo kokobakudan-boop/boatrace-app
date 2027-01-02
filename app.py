@@ -45,7 +45,7 @@ VENUE_LINKS = {
     "浜名湖": {"code": "06", "hp": "https://www.boatrace-hamanako.jp/"},
     "蒲郡": {"code": "07", "hp": "https://www.gamagori-kyotei.com/"},
     "常滑": {"code": "08", "hp": "https://www.boatrace-tokoname.jp/"},
-    "津": {"code": "09", "hp": "https://www.boatrace-tsu.com/"},
+    "津": {"code": "09", "hp": "https://www.boatrace-tsu.jp/"},
     "三国": {"code": "10", "hp": "https://www.boatrace-mikuni.jp/"},
     "びわこ": {"code": "11", "hp": "https://www.boatrace-biwako.jp/"},
     "住之江": {"code": "12", "hp": "https://www.boatrace-suminoe.jp/"},
@@ -567,7 +567,6 @@ if st.session_state.pending_race_ocr:
                         except Exception:
                             pass
 
-        # 直前情報・展示の進入順（course_order）を優先反映
         raw_order = payload.get("course_order")
         applied_order = False
         if isinstance(raw_order, list) and len(raw_order) == 6:
@@ -902,7 +901,6 @@ def score_boats(
         ex_bonus = max(0.0, (0.25 - (ex_time - min_ex)) * 18.0)
         st_bonus = max(0.0, (0.25 - max(0.0, ex_st)) * 12.0)
 
-        # 直前情報の回り足・直線（あれば軽く反映）
         mawari_bonus = 0.0
         if b.get("mawari_ashi") not in (None, ""):
             try:
@@ -946,6 +944,13 @@ def build_predictions(
     scored: List[Dict[str, Any]], odds: Dict[str, float], main_points: int
 ) -> Dict[str, List[Dict[str, Any]]]:
     score_map = {int(b["frame"]): float(b["score"]) for b in scored}
+    course_map = {int(b["frame"]): int(b["course"]) for b in scored}
+    ranked_frames = [
+        int(b["frame"]) for b in sorted(scored, key=lambda x: x["score"], reverse=True)
+    ]
+    top3_set = set(ranked_frames[:3])
+    top4_set = set(ranked_frames[:4])
+
     max_s = max(score_map.values()) if score_map else 1.0
     min_s = min(score_map.values()) if score_map else 0.0
     span = max(0.5, max_s - min_s)
@@ -960,8 +965,14 @@ def build_predictions(
         if o and o > 0:
             ana_score = (norm * 0.62) + min(40.0, (o**0.55) * 4.5)
         else:
-            outer_bonus = (0 if a == 1 else 14.0) + (a * 1.2) + (b * 0.6)
-            ana_score = norm * 0.72 + outer_bonus
+            # 穴は「1着が本命軸以外（特に2〜4コース攻め）」かつ「上位艇が絡む現実的な組み合わせ」を優先
+            is_outer_头 = 0 if course_map.get(a, a) == 1 else 1.0
+            in_top4_cnt = sum(1 for x in (a, b, c) if x in top4_set)
+            ana_score = (
+                norm * 0.65
+                + (18.0 if is_outer_头 else 0.0)
+                + in_top4_cnt * 6.5
+            )
 
         combos.append({
             "code": code,
@@ -979,14 +990,45 @@ def build_predictions(
     main_bets = by_main[:main_points]
     main_codes = {x["code"] for x in main_bets}
 
-    ana_pool = [x for x in combos if x["code"] not in main_codes]
-    by_ana = sorted(ana_pool, key=lambda x: x["ana_score"], reverse=True)
+    # 穴の本命（6点）：上位4艇以内で構成された波乱目
+    ana_pool = [
+        x
+        for x in combos
+        if x["code"] not in main_codes
+        and {x["a"], x["b"], x["c"]}.issubset(top4_set)
+    ]
+    if len(ana_pool) < 6:
+        extra = [x for x in combos if x["code"] not in main_codes and x not in ana_pool]
+        ana_pool.extend(sorted(extra, key=lambda x: x["ana_score"], reverse=True))
+    ana_honmei = sorted(ana_pool, key=lambda x: x["ana_score"], reverse=True)[:6]
+    ah_codes = {x["code"] for x in ana_honmei}
+
+    # 抑え（8点）：本命・穴の本命のヒモ抜け・折り返しケア
+    osae_pool = [
+        x
+        for x in combos
+        if x["code"] not in main_codes
+        and x["code"] not in ah_codes
+        and len({x["a"], x["b"], x["c"]} & top3_set) >= 2
+    ]
+    ana_osae = sorted(osae_pool, key=lambda x: x["score"], reverse=True)[:8]
+    ao_codes = {x["code"] for x in ana_osae}
+
+    # 煩悩目（最大12点まで）：遊び枠として厳選
+    bonno_pool = [
+        x
+        for x in combos
+        if x["code"] not in main_codes
+        and x["code"] not in ah_codes
+        and x["code"] not in ao_codes
+    ]
+    bonno_bets = sorted(bonno_pool, key=lambda x: x["ana_score"], reverse=True)[:12]
 
     return {
         "main": main_bets,
-        "ana_honmei": by_ana[:10],
-        "ana_osae": by_ana[:20],
-        "bonno": by_ana[20:],
+        "ana_honmei": ana_honmei,
+        "ana_osae": ana_osae,
+        "bonno": bonno_bets,
     }
 
 
@@ -1135,7 +1177,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 締切カウントダウン（JST基準・5分前黄／3分前赤・折り返し防止）
 dl_display = st.session_state.deadline
 if dl_display:
     timer_html = f"""
@@ -1291,7 +1332,11 @@ with tab1:
     seq_badges = " → ".join(
         f"{c}C:{f}号艇" for c, f in enumerate(st.session_state.course_order, start=1)
     )
-    chg_txt = " ／ 展示進入変化あり" if st.session_state.weather.get("ex_course_change") else ""
+    chg_txt = (
+        " ／ 展示進入変化あり"
+        if st.session_state.weather.get("ex_course_change")
+        else ""
+    )
     st.markdown(
         f'<div class="course-seq-box">現在進入：<b>{order_str}</b>'
         f' <span style="font-size:0.8rem;font-weight:700;">（{seq_badges}{chg_txt}）</span></div>',
@@ -1334,7 +1379,7 @@ with tab1:
     main_html += "</div>"
     st.markdown(main_html, unsafe_allow_html=True)
 
-    st.markdown("### 🔥 穴の本命（上位10点）")
+    st.markdown(f"### 🔥 穴の本命（{len(preds['ana_honmei'])}点）")
     st.markdown(
         f'<div class="form-pill">フォーメーション：{format_formation(preds["ana_honmei"])}</div>',
         unsafe_allow_html=True,
@@ -1349,7 +1394,7 @@ with tab1:
     ah_html += "</div>"
     st.markdown(ah_html, unsafe_allow_html=True)
 
-    st.markdown("### 🛡️ 抑え（20点・穴の本命10点と重複OK）")
+    st.markdown(f"### 🛡️ 抑え（{len(preds['ana_osae'])}点）")
     st.markdown(
         f'<div class="form-pill">フォーメーション：{format_formation(preds["ana_osae"])}</div>',
         unsafe_allow_html=True,
@@ -1364,13 +1409,13 @@ with tab1:
     ao_html += "</div>"
     st.markdown(ao_html, unsafe_allow_html=True)
 
-    with st.expander(f"🌀 煩悩目（21点以上：{len(preds['bonno'])}点）を開く"):
+    with st.expander(f"🌀 煩悩目（遊び枠：{len(preds['bonno'])}点）を開く"):
         st.markdown(
             f'<div class="form-pill">フォーメーション：{format_formation(preds["bonno"])}</div>',
             unsafe_allow_html=True,
         )
         bn_html = '<div class="bet-grid">'
-        for x in preds["bonno"][:60]:
+        for x in preds["bonno"]:
             o_txt = f"{x['odds']:.1f}倍" if x["odds"] else f"穴 {x['ana_score']}"
             bn_html += (
                 f'<div class="chip-bonno"><div class="bet-code">{x["code"]}</div>'
@@ -1378,8 +1423,6 @@ with tab1:
             )
         bn_html += "</div>"
         st.markdown(bn_html, unsafe_allow_html=True)
-        if len(preds["bonno"]) > 60:
-            st.caption(f"※表示は上位60点まで（全{len(preds['bonno'])}点）")
 
     st.markdown("### 🚤 スタート展示イメージ（展示進入反映）")
     st.markdown(render_slit_svg(st.session_state.boats), unsafe_allow_html=True)
@@ -1422,8 +1465,16 @@ with tab1:
             w_badge = '<span class="badge-weight-heavy">重め強減点</span>'
         elif b["w_badge"] == "WARN":
             w_badge = '<span class="badge-weight-warn">やや重</span>'
-        mw = f" 回{float(b['mawari_ashi']):.2f}" if b.get("mawari_ashi") not in (None, "") else ""
-        ch = f" 直{float(b['chokusen']):.2f}" if b.get("chokusen") not in (None, "") else ""
+        mw = (
+            f" 回{float(b['mawari_ashi']):.2f}"
+            if b.get("mawari_ashi") not in (None, "")
+            else ""
+        )
+        ch = (
+            f" 直{float(b['chokusen']):.2f}"
+            if b.get("chokusen") not in (None, "")
+            else ""
+        )
         st.markdown(
             f'<div class="marine-card" style="padding:8px 12px;margin-bottom:6px;">'
             f'<span class="badge-frame" style="background:{fc["bg"]};color:{fc["fg"]};'
@@ -1772,7 +1823,7 @@ with tab4:
 with tab5:
     st.markdown("### 📊 レース結果・振り返りログ")
     st.caption(
-        "予想目（本命／穴の本命10／抑え20／煩悩目21+）と結果を自動照合して保存し、"
+        "予想目（本命／穴の本命6／抑え8／煩悩目12）と結果を自動照合して保存し、"
         "Geminiに読み込ませやすい `.jsonl` で出力できます。"
     )
 
@@ -1823,11 +1874,11 @@ with tab5:
             if c in main_codes:
                 hit_tier = "本命"
             elif c in ah_codes:
-                hit_tier = "穴の本命(10点)"
+                hit_tier = "穴の本命"
             elif c in ao_codes:
-                hit_tier = "抑え(20点)"
+                hit_tier = "抑え"
             elif any(x["code"] == c for x in preds["bonno"]):
-                hit_tier = "煩悩目(21+)"
+                hit_tier = "煩悩目"
 
             record = {
                 "saved_at": now_str(),
@@ -1842,8 +1893,8 @@ with tab5:
                 "hit_tier": hit_tier,
                 "main_points": len(main_codes),
                 "main_bets": main_codes,
-                "ana_honmei_10": ah_codes,
-                "ana_osae_20": ao_codes,
+                "ana_honmei": ah_codes,
+                "ana_osae": ao_codes,
                 "weather": st.session_state.weather,
                 "memo": res_memo.strip(),
             }
