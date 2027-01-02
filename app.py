@@ -29,12 +29,12 @@ WEIGHT_BASELINE = {
 }
 
 FRAME_COLORS = {
-    1: {"bg": "#F8FAFC", "fg": "#0F172A", "border": "#CBD5E1", "name": "白"},
-    2: {"bg": "#111827", "fg": "#F8FAFC", "border": "#475569", "name": "黒"},
-    3: {"bg": "#EF4444", "fg": "#FFFFFF", "border": "#FCA5A5", "name": "赤"},
-    4: {"bg": "#3B82F6", "fg": "#FFFFFF", "border": "#93C5FD", "name": "青"},
-    5: {"bg": "#FACC15", "fg": "#0F172A", "border": "#FEF08A", "name": "黄"},
-    6: {"bg": "#22C55E", "fg": "#FFFFFF", "border": "#86EFAC", "name": "緑"},
+    1: {"bg": "#F8FAFC", "fg": "#0F172A", "border": "#94A3B8", "name": "白"},
+    2: {"bg": "#0F172A", "fg": "#F8FAFC", "border": "#334155", "name": "黒"},
+    3: {"bg": "#EF4444", "fg": "#FFFFFF", "border": "#DC2626", "name": "赤"},
+    4: {"bg": "#0284C7", "fg": "#FFFFFF", "border": "#0369A1", "name": "青"},
+    5: {"bg": "#FACC15", "fg": "#0F172A", "border": "#CA8A04", "name": "黄"},
+    6: {"bg": "#10B981", "fg": "#FFFFFF", "border": "#059669", "name": "緑"},
 }
 
 VENUE_LINKS = {
@@ -156,7 +156,7 @@ def save_store(store: Dict[str, Any]) -> None:
 
 
 # ==========================================
-# ページ設定 & ダークネイビー・ナイター風 CSS
+# ページ設定 & マリンブルー系 CSS
 # ==========================================
 st.set_page_config(
     page_title=APP_NAME,
@@ -165,53 +165,47 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-NIGHTER_CSS = """
+MARINE_CSS = """
 <style>
 :root {
-    color-scheme: dark;
+    color-scheme: light;
 }
 .stApp {
-    background: linear-gradient(160deg, #061325 0%, #0A1E36 45%, #0D2B3E 100%);
-    color: #F1F5F9;
+    background: linear-gradient(160deg, #E0F2FE 0%, #ECFEFF 52%, #F0FDFA 100%);
+    color: #0F172A;
 }
 header[data-testid="stHeader"] {
-    background: rgba(6, 19, 37, 0.75);
+    background: rgba(224, 242, 254, 0.85);
     backdrop-filter: blur(8px);
 }
-h1, h2, h3, h4, h5, h6, p, label, span, div {
-    color: #F1F5F9;
-}
-.stCaption, small {
-    color: #94A3B8 !important;
-}
-.night-card {
-    background: rgba(15, 34, 58, 0.85);
-    border: 1px solid rgba(56, 189, 248, 0.32);
-    border-radius: 14px;
-    padding: 14px 16px;
-    margin-bottom: 12px;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-}
 .hero-box {
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(16, 185, 129, 0.14));
-    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: linear-gradient(135deg, #0284C7 0%, #0D9488 100%);
+    border: 1px solid #38BDF8;
     border-radius: 16px;
-    padding: 12px 16px;
+    padding: 13px 16px;
     margin-bottom: 10px;
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.22);
 }
 .hero-title {
     font-size: 1.5rem;
     font-weight: 900;
-    letter-spacing: 0.04em;
-    background: linear-gradient(90deg, #38BDF8, #34D399, #FACC15);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    letter-spacing: 0.03em;
+    color: #FFFFFF;
     margin: 0;
 }
 .hero-sub {
-    color: #CBD5E1;
+    color: #E0F2FE;
     font-size: 0.82rem;
     margin-top: 2px;
+}
+.marine-card {
+    background: #FFFFFF;
+    border: 1.5px solid #BAE6FD;
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 3px 10px rgba(2, 132, 199, 0.08);
+    color: #0F172A;
 }
 a.biyori-btn {
     display: inline-flex;
@@ -219,67 +213,64 @@ a.biyori-btn {
     justify-content: center;
     gap: 6px;
     width: 100%;
-    padding: 10px 14px;
-    border-radius: 10px;
-    background: linear-gradient(90deg, #0284C7, #0D9488);
+    padding: 11px 14px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, #0369A1, #0F766E);
     color: #FFFFFF !important;
-    font-weight: 800;
+    font-weight: 900;
     text-decoration: none;
-    border: 1px solid rgba(125, 211, 252, 0.55);
-    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
-    font-size: 0.95rem;
-    margin-top: 6px;
+    border: 1px solid #0284C7;
+    box-shadow: 0 4px 12px rgba(3, 105, 161, 0.25);
+    font-size: 0.96rem;
+    margin: 4px 0 8px 0;
 }
 .bet-grid {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin: 8px 0 12px 0;
+    margin: 6px 0 12px 0;
 }
 .chip-main {
-    background: linear-gradient(135deg, #0369A1, #0F766E);
-    border: 2px solid #38BDF8;
+    background: #E0F2FE;
+    border: 2px solid #0284C7;
     border-radius: 10px;
     padding: 8px 12px;
     min-width: 102px;
     text-align: center;
-    box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
 }
 .chip-ana-honmei {
-    background: linear-gradient(135deg, #7F1D1D, #C2410C);
-    border: 2px solid #FB923C;
+    background: #FFEDD5;
+    border: 2px solid #EA580C;
     border-radius: 10px;
     padding: 8px 12px;
     min-width: 102px;
     text-align: center;
-    box-shadow: 0 0 12px rgba(249, 115, 22, 0.32);
 }
 .chip-ana-osae {
-    background: linear-gradient(135deg, #713F12, #854D0E);
-    border: 1.5px solid #FACC15;
+    background: #FEF9C3;
+    border: 1.5px solid #CA8A04;
     border-radius: 10px;
     padding: 7px 11px;
     min-width: 96px;
     text-align: center;
 }
 .chip-bonno {
-    background: rgba(59, 7, 100, 0.55);
-    border: 1.5px dashed #C084FC;
+    background: #F3E8FF;
+    border: 1.5px dashed #7E22CE;
     border-radius: 10px;
     padding: 6px 10px;
     min-width: 92px;
     text-align: center;
-    opacity: 0.92;
 }
 .bet-code {
-    font-size: 1.08rem;
+    font-size: 1.06rem;
     font-weight: 900;
-    letter-spacing: 0.04em;
-    color: #FFFFFF;
+    color: #0F172A;
 }
 .bet-meta {
-    font-size: 0.72rem;
-    color: #E2E8F0;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #334155;
     margin-top: 2px;
 }
 .badge-weight-heavy {
@@ -304,9 +295,9 @@ a.biyori-btn {
 }
 .badge-gender-f {
     display: inline-block;
-    background: rgba(236, 72, 153, 0.25);
-    border: 1px solid #F472B6;
-    color: #FBCFE8;
+    background: #FCE7F3;
+    border: 1px solid #DB2777;
+    color: #9D174D;
     font-size: 0.72rem;
     font-weight: 800;
     padding: 1px 6px;
@@ -323,71 +314,83 @@ a.biyori-btn {
     font-weight: 900;
     font-size: 0.85rem;
 }
-/* テキスト入力欄（外側ラッパーまで暗色化） */
+.form-pill {
+    display: inline-block;
+    background: #FFFFFF;
+    border: 1.5px solid #0284C7;
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: #0C4A6E;
+    margin: 4px 0 8px 0;
+}
+
+/* 入力欄・アップローダー・ボタンの視認性 */
 [data-baseweb="base-input"],
 [data-baseweb="input"],
 div[data-baseweb="input"] > div,
 div[data-baseweb="input"] input,
 textarea {
-    background-color: #0F223A !important;
-    color: #F8FAFC !important;
-    border-color: rgba(56, 189, 248, 0.45) !important;
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+    border-color: #7DD3FC !important;
 }
-div[data-baseweb="input"] input::placeholder,
-textarea::placeholder {
-    color: #94A3B8 !important;
+[data-testid="stFileUploaderDropzone"],
+[data-testid="stFileUploaderFile"],
+[data-testid="stFileUploader"] section {
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+    border-color: #0284C7 !important;
 }
-/* リンクボタン（st.link_button の白背景対策） */
 [data-testid="stLinkButton"] > a,
-[data-testid="stLinkButton"] button,
-a[data-testid="stBaseLinkButton-secondary"] {
-    background: #0F223A !important;
-    color: #F8FAFC !important;
-    border: 1px solid rgba(56, 189, 248, 0.45) !important;
+[data-testid="stLinkButton"] button {
+    background-color: #FFFFFF !important;
+    color: #0C4A6E !important;
+    border: 1.5px solid #0284C7 !important;
     font-weight: 800 !important;
 }
 [data-testid="stLinkButton"] > a:hover {
-    background: #163254 !important;
-    border-color: #38BDF8 !important;
+    background-color: #E0F2FE !important;
 }
 button[kind="secondary"] {
-    background-color: #0F223A !important;
-    color: #F8FAFC !important;
-    border: 1px solid rgba(56, 189, 248, 0.45) !important;
-    font-weight: 700 !important;
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+    border: 1.5px solid #7DD3FC !important;
+    font-weight: 800 !important;
 }
 button[kind="secondary"]:hover {
-    background-color: #163254 !important;
-    border-color: #38BDF8 !important;
+    background-color: #E0F2FE !important;
+    border-color: #0284C7 !important;
 }
 button[kind="primary"] {
     background: linear-gradient(90deg, #0284C7, #0D9488) !important;
-    border: 1.5px solid #38BDF8 !important;
+    border: 1.5px solid #0369A1 !important;
     color: #FFFFFF !important;
     font-weight: 900 !important;
 }
 button[data-baseweb="tab"] {
-    color: #CBD5E1 !important;
-    font-weight: 700 !important;
+    color: #334155 !important;
+    font-weight: 800 !important;
 }
 button[data-baseweb="tab"][aria-selected="true"] {
-    color: #38BDF8 !important;
-    border-bottom-color: #38BDF8 !important;
+    color: #0369A1 !important;
+    border-bottom-color: #0284C7 !important;
 }
-.form-pill {
-    display: inline-block;
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    border-radius: 8px;
-    padding: 5px 11px;
-    font-size: 0.88rem;
-    font-weight: 800;
-    color: #F8FAFC;
-    margin: 4px 0 8px 0;
+
+/* アラート（赤・黄・緑・青）のコントラスト固定 */
+[data-testid="stAlert"] {
+    border-radius: 12px !important;
+    border-width: 1.5px !important;
+}
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] p,
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] code {
+    color: #0F172A !important;
+    font-weight: 700 !important;
 }
 </style>
 """
-st.markdown(NIGHTER_CSS, unsafe_allow_html=True)
+st.markdown(MARINE_CSS, unsafe_allow_html=True)
 
 
 # ==========================================
@@ -458,7 +461,18 @@ if st.session_state.pending_race_ocr:
     if dl:
       st.session_state.deadline = dl
     if isinstance(payload.get("weather"), dict):
-      st.session_state.weather.update(payload["weather"])
+      w_in = payload["weather"]
+      for wk in ("wind_dir", "wind_speed", "wave", "memo"):
+        if w_in.get(wk) not in (None, ""):
+          st.session_state.weather[wk] = w_in[wk]
+      if isinstance(w_in.get("stabilizer"), bool):
+        st.session_state.weather["stabilizer"] = w_in["stabilizer"]
+
+    venue_motors = st.session_state.store.setdefault("motors", {}).setdefault(
+        st.session_state.venue, {}
+    )
+    motor_saved_count = 0
+
     ocr_boats = payload.get("boats", [])
     if isinstance(ocr_boats, list):
       for ob in ocr_boats:
@@ -487,8 +501,24 @@ if st.session_state.pending_race_ocr:
           ):
             if ob.get(k) not in (None, ""):
               target[k] = ob[k]
+
+          mno = str(target.get("motor_no", "")).strip()
+          mrate_raw = target.get("motor_rate")
+          if mno and mrate_raw not in (None, ""):
+            try:
+              venue_motors[mno] = {
+                  "rate": float(mrate_raw),
+                  "memo": venue_motors.get(mno, {}).get("memo", "OCR取込"),
+              }
+              motor_saved_count += 1
+            except Exception:
+              pass
+
+    if motor_saved_count > 0:
+      save_store(st.session_state.store)
+
   st.session_state.pending_race_ocr = None
-  st.toast("✅ 出走・直前OCRを反映しました", icon="🚤")
+  st.toast("✅ 3枚OCR（基本・展示・モータ）を反映しました", icon="🚤")
 
 if st.session_state.pending_odds_ocr:
   po = st.session_state.pending_odds_ocr
@@ -544,8 +574,8 @@ def call_gemini_ocr(images: List[Image.Image], prompt: str) -> Any:
     return None
   if genai is None:
     st.error(
-        "google-generativeai パッケージがありません。`pip install"
-        " google-generativeai` を実行してください。"
+        "google-generativeai パッケージがありません。requirements.txt に"
+        " google-generativeai を追加して再起動してください。"
     )
     return None
   genai.configure(api_key=api_key)
@@ -747,23 +777,23 @@ def render_slit_svg(boats: List[Dict[str, Any]]) -> str:
         f"</g>"
     )
     rows.append(
-        f'<text x="8" y="{y+14}" font-size="11" fill="#94A3B8"'
-        f' font-weight="700">{c}C</text>'
-        f'<line x1="28" y1="{y+10}" x2="320" y2="{y+10}" stroke="#1E3A5F"'
+        f'<text x="8" y="{y+14}" font-size="11" fill="#0369A1"'
+        f' font-weight="800">{c}C</text>'
+        f'<line x1="28" y1="{y+10}" x2="320" y2="{y+10}" stroke="#BAE6FD"'
         ' stroke-dasharray="3,4"/>'
         f"{boat_svg}"
-        f'<text x="326" y="{y+14}" font-size="11" fill="#E2E8F0"'
-        f' font-weight="700">.{int(round(st_val*100)):02d}</text>'
+        f'<text x="326" y="{y+14}" font-size="11" fill="#0F172A"'
+        f' font-weight="800">.{int(round(st_val*100)):02d}</text>'
     )
     y += 30
 
   return (
       '<svg viewBox="0 0 365 215" style="width:100%;max-width:460px;'
-      'background:#07192D;border-radius:12px;'
-      'border:1px solid rgba(56,189,248,0.3);display:block;margin:6px 0;">'
-      '<line x1="312" y1="14" x2="312" y2="205" stroke="#FACC15"'
+      'background:#F0F9FF;border-radius:12px;'
+      'border:1.5px solid #0284C7;display:block;margin:6px 0;">'
+      '<line x1="312" y1="14" x2="312" y2="205" stroke="#DC2626"'
       ' stroke-width="3"/>'
-      '<text x="312" y="12" font-size="9" fill="#FACC15" font-weight="900"'
+      '<text x="312" y="12" font-size="9" fill="#DC2626" font-weight="900"'
       ' text-anchor="middle">START</text>'
       + "".join(rows)
       + "</svg>"
@@ -778,13 +808,12 @@ st.markdown(
     f"""
     <div class="hero-box">
       <div class="hero-title">🚤 {APP_NAME}</div>
-      <div class="hero-sub">ナイター仕様 ／ {st.session_state.venue} {st.session_state.race_no}R 表示中（場を切り替えてもリセットするまでデータ固定）</div>
+      <div class="hero-sub">マリン仕様 ／ {st.session_state.venue} {st.session_state.race_no}R 表示中（場を切り替えてもリセットするまでデータ固定）</div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
-# 1段目：開催場ボタン開閉 ＋ リセットボタン
 top_c1, top_c2 = st.columns([2.3, 1.0])
 with top_c1:
   arrow = "▲ 閉じる" if st.session_state.venue_picker_open else "▼ 変更"
@@ -802,9 +831,8 @@ with top_c2:
     st.toast("このレースの入力データをリセットしました", icon="🔄")
     st.rerun()
 
-# 24場ボタンパネル（白背景なし・キーボード絶対に出ない）
 if st.session_state.venue_picker_open:
-  st.markdown('<div class="night-card">', unsafe_allow_html=True)
+  st.markdown('<div class="marine-card">', unsafe_allow_html=True)
   st.caption("タップで即切替（開催場を変えても入力データは保持されます）")
   venue_list = list(VENUE_LINKS.keys())
   for row_start in range(0, len(venue_list), 4):
@@ -823,7 +851,6 @@ if st.session_state.venue_picker_open:
           st.rerun()
   st.markdown("</div>", unsafe_allow_html=True)
 
-# 2段目：レース番号 1R〜12R ボタン（6個×2段・1タップ切替）
 st.caption("レース番号（1タップ切替）")
 for r_start in (1, 7):
   r_cols = st.columns(6)
@@ -840,11 +867,10 @@ for r_start in (1, 7):
         st.session_state.race_no = r_num
         st.rerun()
 
-# 3段目：締切時刻入力（必要な時だけタップして入力）
 dl_input = st.text_input(
     "締切時刻 (HH:MM) ※OCR自動反映 or 手入力",
     value=st.session_state.deadline,
-    placeholder="例: 20:15",
+    placeholder="例: 17:41",
     key="deadline_input",
 )
 norm_dl = normalize_deadline(dl_input)
@@ -874,40 +900,23 @@ if dl_display:
       <meta charset="utf-8">
       <style>
         html, body {{
-          margin: 0;
-          padding: 0;
-          background: transparent;
+          margin: 0; padding: 0; background: transparent;
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }}
         .timer-bar {{
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          background: rgba(10, 26, 46, 0.96);
-          border: 1px solid rgba(56, 189, 248, 0.45);
-          border-radius: 12px;
-          padding: 10px 14px;
-          box-sizing: border-box;
+          display: flex; align-items: center; justify-content: space-between; gap: 10px;
+          background: #FFFFFF; border: 1.5px solid #0284C7; border-radius: 12px;
+          padding: 10px 14px; box-sizing: border-box;
         }}
-        .timer-label {{
-          font-size: 0.88rem;
-          color: #CBD5E1;
-          font-weight: 700;
-          min-width: 0;
-        }}
+        .timer-label {{ font-size: 0.88rem; color: #0F172A; font-weight: 700; min-width: 0; }}
         .timer-clock {{
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: 1.25rem;
-          font-weight: 900;
-          letter-spacing: 0.05em;
-          color: #38BDF8;
-          white-space: nowrap;
-          flex-shrink: 0;
+          font-size: 1.25rem; font-weight: 900; color: #0369A1;
+          white-space: nowrap; flex-shrink: 0;
         }}
-        .timer-warn {{ color: #FACC15 !important; }}
-        .timer-danger {{ color: #EF4444 !important; }}
-        .timer-expired {{ color: #94A3B8 !important; }}
+        .timer-warn {{ color: #B45309 !important; }}
+        .timer-danger {{ color: #DC2626 !important; }}
+        .timer-expired {{ color: #64748B !important; }}
       </style>
     </head>
     <body>
@@ -921,44 +930,29 @@ if dl_display:
           const parts = "{dl_display}".split(":");
           const targetH = parseInt(parts[0], 10);
           const targetM = parseInt(parts[1], 10);
-
           function getJstParts() {{
             const now = new Date();
             const fmt = new Intl.DateTimeFormat("en-GB", {{
-              timeZone: "Asia/Tokyo",
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-              hour12: false
+              timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
             }});
-            const p = fmt.formatToParts(now);
             const map = {{}};
-            for (const item of p) {{
+            for (const item of fmt.formatToParts(now)) {{
               if (item.type !== "literal") map[item.type] = parseInt(item.value, 10);
             }}
             return map;
           }}
-
           function tick() {{
             const j = getJstParts();
-            const nowSec = j.hour * 3600 + j.minute * 60 + j.second;
-            const targetSec = targetH * 3600 + targetM * 60;
-            const diff = targetSec - nowSec;
-
+            const diff = (targetH * 3600 + targetM * 60) - (j.hour * 3600 + j.minute * 60 + j.second);
             el.classList.remove("timer-warn", "timer-danger", "timer-expired");
             if (diff <= 0) {{
-              el.textContent = "締切終了";
-              el.classList.add("timer-expired");
-              return;
+              el.textContent = "締切終了"; el.classList.add("timer-expired"); return;
             }}
             const mins = Math.floor(diff / 60);
             const secs = diff % 60;
             el.textContent = "残り " + String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
-            if (diff <= 180) {{
-              el.classList.add("timer-danger");
-            }} else if (diff <= 300) {{
-              el.classList.add("timer-warn");
-            }}
+            if (diff <= 180) el.classList.add("timer-danger");
+            else if (diff <= 300) el.classList.add("timer-warn");
           }}
           tick();
           setInterval(tick, 1000);
@@ -977,13 +971,13 @@ else:
         html, body { margin: 0; padding: 0; background: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
         .timer-bar {
           display: flex; align-items: center; justify-content: space-between; gap: 10px;
-          background: rgba(10, 26, 46, 0.96); border: 1px solid rgba(56, 189, 248, 0.35);
-          border-radius: 12px; padding: 10px 14px; box-sizing: border-box;
+          background: #FFFFFF; border: 1.5px solid #7DD3FC; border-radius: 12px;
+          padding: 10px 14px; box-sizing: border-box;
         }
-        .timer-label { font-size: 0.85rem; color: #CBD5E1; font-weight: 700; min-width: 0; }
+        .timer-label { font-size: 0.85rem; color: #334155; font-weight: 700; min-width: 0; }
         .timer-clock {
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: 1.25rem; font-weight: 900; color: #94A3B8; white-space: nowrap; flex-shrink: 0;
+          font-size: 1.25rem; font-weight: 900; color: #64748B; white-space: nowrap; flex-shrink: 0;
         }
       </style>
     </head>
@@ -1110,8 +1104,6 @@ with tab1:
   st.markdown(render_slit_svg(st.session_state.boats), unsafe_allow_html=True)
 
   st.markdown("### 📊 6艇評価（男女別体重基準）")
-
-  # 横並びの女子トグルバー（1〜6号艇）
   g_cols = st.columns([1, 1, 1, 1, 1, 1, 1.3, 1.3])
   for idx in range(6):
     b_raw = st.session_state.boats[idx]
@@ -1149,12 +1141,12 @@ with tab1:
     elif b["w_badge"] == "WARN":
       w_badge = '<span class="badge-weight-warn">やや重</span>'
     st.markdown(
-        f'<div class="night-card" style="padding:8px 12px;margin-bottom:6px;">'
+        f'<div class="marine-card" style="padding:8px 12px;margin-bottom:6px;">'
         f'<span class="badge-frame" style="background:{fc["bg"]};color:{fc["fg"]};'
         f'border:1px solid {fc["border"]};">{f}</span> '
         f"<b>{b['name']}</b>（{b['grade']}）{g_badge}{w_badge} "
-        f'<span style="float:right;color:#38BDF8;font-weight:900;">{b["score"]:.1f}pt</span><br>'
-        f'<span style="font-size:0.8rem;color:#CBD5E1;">'
+        f'<span style="float:right;color:#0369A1;font-weight:900;">{b["score"]:.1f}pt</span><br>'
+        f'<span style="font-size:0.8rem;color:#334155;">'
         f"勝率 {float(b['win_rate']):.2f} ／ モーター {b['motor_no'] or '-'}"
         f"({float(b['motor_rate_eff']):.1f}%) ／ 展示 {float(b['ex_time']):.2f} ／"
         f" ST .{int(round(float(b['ex_st'])*100)):02d} ／ 体重 {float(b['weight']):.1f}kg"
@@ -1163,14 +1155,14 @@ with tab1:
     )
 
 # ------------------------------------------
-# Tab 2: 出走・直前（統合）
+# Tab 2: 出走・直前（統合・3枚OCR対応）
 # ------------------------------------------
 with tab2:
-  st.markdown("### 📸 出走表・直前情報 スクショ一括OCR")
+  st.markdown("### 📸 競艇日和 3枚一括OCR（基本・今節展示・モータ）")
   st.caption(
-      "出走表と直前情報のスクショをまとめて複数枚ドロップできます。"
-      "締切時刻（HH:MM）も拾えたら自動反映します。男女は基本「男」なので、"
-      "女子選手は予想タブのトグルバーか下の欄で「女」に切り替えてください。"
+      "「基本情報」「今節展示情報」「モータ情報」の3枚をまとめてドロップすると、"
+      "締切・安定板・体重・女子(♥)・展示・モーター番号・2連対率を反映し、"
+      "モーター保持にも自動保存します。"
   )
   race_files = st.file_uploader(
       "スクショを選択（複数枚OK）",
@@ -1181,19 +1173,40 @@ with tab2:
   if st.button("🤖 出走・直前OCRを実行", type="primary", disabled=not race_files):
     imgs = [Image.open(f) for f in race_files]
     prompt = """
-あなたはボートレース画像OCRの専門家です。添付された出走表・直前情報の画像から、以下のJSON形式のみを返してください。
+あなたは競艇日和（kyoteibiyori.com）のスクリーンショットOCR専門家です。
+添付された複数枚の画像（基本情報・今節展示情報・モータ情報など）を1レース分として統合し、以下のJSON形式のみを返してください。
 {
   "venue": "場名(例: 大村)",
   "race_no": 1,
-  "deadline": "20:15",
-  "weather": {"wind_dir": "向い風など", "wind_speed": 2.0, "wave": 2.0, "stabilizer": false},
+  "deadline": "17:41",
+  "weather": {"wind_dir": "無風", "wind_speed": 0.0, "wave": 0.0, "stabilizer": true},
   "boats": [
-    {"frame": 1, "name": "選手名", "gender": "M", "grade": "A1", "win_rate": 6.50, "motor_no": "12", "motor_rate": 38.5, "weight": 52.0, "ex_time": 6.75, "tilt": -0.5, "course": 1, "ex_st": 0.12}
+    {
+      "frame": 1,
+      "name": "飯山晃三",
+      "gender": "M",
+      "grade": "B1",
+      "win_rate": 5.89,
+      "motor_no": "13",
+      "motor_rate": 41.4,
+      "weight": 60.7,
+      "ex_time": 6.90,
+      "tilt": -0.5,
+      "course": 1,
+      "ex_st": 0.20
+    }
   ]
 }
-deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてください。不明な項目は null にしてください。余計な説明文は不要です。
+ルール:
+- 「安定板使用」バッジがあれば weather.stabilizer を true。
+- 選手名の前に♥マークがある場合は gender を "F"、なければ "M"。
+- モータ情報の「番号」行は motor_no（文字列）、「2連対率」行は motor_rate（数値）。
+- 今節展示の「前走展示」または「平均展示」を ex_time に反映。
+- 平均STの「今期」または「直近3ヶ月」を ex_st に反映。
+- 勝率が無い場合はモータ情報の「勝率」を win_rate に入れてください。
+余計な説明文は不要です。
 """
-    with st.spinner("Gemini OCRで解析中..."):
+    with st.spinner("Gemini OCRで3枚を統合解析中..."):
       parsed = call_gemini_ocr(imgs, prompt)
     if parsed:
       st.session_state.pending_race_ocr = parsed
@@ -1233,7 +1246,8 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
     g_cur = "F" if str(b.get("gender", "M")).upper() == "F" else "M"
     g_label = "女" if g_cur == "F" else "男"
     with st.expander(
-        f"{f}号艇：{b['name']} [{g_label}]（展示 {float(b['ex_time']):.2f} /"
+        f"{f}号艇：{b['name']} [{g_label}]（M#{b['motor_no'] or '-'} /"
+        f" 2連 {float(b['motor_rate']):.1f}% / 展示 {float(b['ex_time']):.2f} /"
         f" 体重 {float(b['weight']):.1f}kg）",
         expanded=(i == 0),
     ):
@@ -1257,7 +1271,7 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
           key=f"b_gr_{f}",
       )
       b["win_rate"] = r1[3].number_input(
-          "全国勝率", 0.0, 10.0, float(b["win_rate"]), 0.01, key=f"b_wr_{f}"
+          "勝率", 0.0, 10.0, float(b["win_rate"]), 0.01, key=f"b_wr_{f}"
       )
       b["motor_no"] = r1[4].text_input(
           "モーター番号", str(b["motor_no"]), key=f"b_mno_{f}"
@@ -1295,7 +1309,7 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
 with tab3:
   st.markdown(f"### ⚙ {st.session_state.venue} モーター保持データ")
   st.caption(
-      f"保存先固定パス：`{STORE_PATH}`（削除ボタンを押すまでアプリ再起動後も保持）"
+      f"保存先固定パス：`{STORE_PATH}`（OCR取込・CSV・単体追加で自動保持）"
   )
 
   csv_file = st.file_uploader(
