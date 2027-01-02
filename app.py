@@ -1,8 +1,11 @@
+import base64
 import csv
 import io
 import json
 import os
 import re
+import urllib.error
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from itertools import permutations
 from pathlib import Path
@@ -10,11 +13,6 @@ from typing import Any, Dict, List, Tuple
 
 import streamlit as st
 from PIL import Image
-
-try:
-  import google.generativeai as genai
-except ImportError:
-  genai = None
 
 # ==========================================
 # 基本設定・定数
@@ -529,7 +527,7 @@ if st.session_state.pending_odds_ocr:
 
 
 # ==========================================
-# Gemini OCR ヘルパー（モデル候補フォールバック対応）
+# Gemini OCR ヘルパー（REST v1beta ＋ ListModels 自動取得）
 # ==========================================
 def get_gemini_api_key() -> str:
   key = os.getenv("GEMINI_API_KEY", "")
@@ -564,6 +562,52 @@ def parse_json_safe(text: str) -> Any:
   return None
 
 
+def _pil_to_inline_part(img: Image.Image) -> Dict[str, Any]:
+  buf = io.BytesIO()
+  rgb = img.convert("RGB")
+  rgb.save(buf, format="JPEG", quality=85)
+  return {
+      "inline_data": {
+          "mime_type": "image/jpeg",
+          "data": base64.b64encode(buf.getvalue()).decode("ascii"),
+      }
+  }
+
+
+def _http_json(url: str, payload: Dict[str, Any] | None = None) -> Dict[str, Any]:
+  data = None
+  headers = {"Content-Type": "application/json"}
+  method = "GET"
+  if payload is not None:
+    data = json.dumps(payload).encode("utf-8")
+    method = "POST"
+  req = urllib.request.Request(url, data=data, headers=headers, method=method)
+  with urllib.request.urlopen(req, timeout=60) as resp:
+    return json.loads(resp.read().decode("utf-8"))
+
+
+def _list_available_models(api_key: str) -> List[str]:
+  url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+  try:
+    res = _http_json(url)
+    names: List[str] = []
+    for m in res.get("models", []):
+      methods = m.get("supportedGenerationMethods", []) or []
+      if "generateContent" in methods:
+        name = str(m.get("name", "")).replace("models/", "")
+        if "gemini" in name and "embedding" not in name:
+          names.append(name)
+    names.sort(
+        key=lambda n: (
+            0 if "2.5-flash" in n else (1 if "flash" in n else 2),
+            n,
+        )
+    )
+    return names
+  except Exception:
+    return []
+
+
 def call_gemini_ocr(images: List[Image.Image], prompt: str) -> Any:
   api_key = get_gemini_api_key()
   if not api_key:
@@ -572,36 +616,53 @@ def call_gemini_ocr(images: List[Image.Image], prompt: str) -> Any:
         " に設定してください）。"
     )
     return None
-  if genai is None:
-    st.error(
-        "google-generativeai パッケージがありません。requirements.txt に"
-        " google-generativeai を追加して再起動してください。"
-    )
-    return None
 
-  genai.configure(api_key=api_key)
-  candidates = [
+  parts: List[Dict[str, Any]] = [{"text": prompt}]
+  for img in images:
+    parts.append(_pil_to_inline_part(img))
+  payload = {"contents": [{"parts": parts}]}
+
+  discovered = _list_available_models(api_key)
+  candidates: List[str] = []
+  for n in [
       "gemini-2.5-flash",
       "gemini-2.5-flash-lite",
-      "gemini-2.0-flash-001",
-  ]
-  last_err = None
+      "gemini-2.0-flash",
+      *discovered,
+  ]:
+    if n and n not in candidates:
+      candidates.append(n)
+
+  errors: List[str] = []
   for model_name in candidates:
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model_name}:generateContent?key={api_key}"
+    )
     try:
-      model = genai.GenerativeModel(model_name)
-      resp = model.generate_content([prompt] + images)
-      return parse_json_safe(getattr(resp, "text", ""))
-    except Exception as e:
-      last_err = e
-      err_str = str(e)
-      if (
-          "404" in err_str
-          or "NotFound" in type(e).__name__
-          or "not found" in err_str.lower()
-      ):
+      res = _http_json(url, payload)
+      cand = (res.get("candidates") or [{}])[0]
+      content_parts = (cand.get("content") or {}).get("parts") or []
+      text = "\n".join(
+          str(p.get("text", "")) for p in content_parts if "text" in p
+      )
+      return parse_json_safe(text)
+    except urllib.error.HTTPError as e:
+      body = ""
+      try:
+        body = e.read().decode("utf-8", errors="replace")[:300]
+      except Exception:
+        pass
+      errors.append(f"{model_name}: HTTP {e.code} {body}")
+      if e.code == 404:
         continue
-      raise
-  raise last_err
+      break
+    except Exception as e:
+      errors.append(f"{model_name}: {type(e).__name__}: {e}")
+      break
+
+  st.error("Gemini OCR に失敗しました:\n" + "\n".join(errors[:5]))
+  return None
 
 
 def normalize_odds_payload(data: Any) -> Dict[str, float]:
