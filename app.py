@@ -20,6 +20,7 @@ from PIL import Image
 APP_NAME = "煩悩の相棒ぼーちゃん"
 JST = timezone(timedelta(hours=9))
 STORE_PATH = Path(__file__).resolve().parent / ".boachan_store.json"
+MAX_RACE_OCR_FILES = 6
 
 WEIGHT_BASELINE = {
     "M": 52.0,  # 男子基準
@@ -76,6 +77,8 @@ DEFAULT_BOATS = [
         "tilt": -0.5,
         "course": i,
         "ex_st": 0.15,
+        "mawari_ashi": None,
+        "chokusen": None,
         "memo": "",
     }
     for i in range(1, 7)
@@ -427,6 +430,7 @@ def init_state() -> None:
             "wind_speed": 0.0,
             "wave": 0.0,
             "stabilizer": False,
+            "ex_course_change": False,
             "memo": "",
         }
     if "odds" not in st.session_state:
@@ -472,6 +476,7 @@ def reset_current_race() -> None:
         "wind_speed": 0.0,
         "wave": 0.0,
         "stabilizer": False,
+        "ex_course_change": False,
         "memo": "",
     }
     st.session_state.odds = {}
@@ -503,6 +508,8 @@ if st.session_state.pending_race_ocr:
                     st.session_state.weather[wk] = w_in[wk]
             if isinstance(w_in.get("stabilizer"), bool):
                 st.session_state.weather["stabilizer"] = w_in["stabilizer"]
+            if isinstance(w_in.get("ex_course_change"), bool):
+                st.session_state.weather["ex_course_change"] = w_in["ex_course_change"]
 
         venue_motors = st.session_state.store.setdefault("motors", {}).setdefault(
             st.session_state.venue, {}
@@ -535,6 +542,8 @@ if st.session_state.pending_race_ocr:
                         "tilt",
                         "course",
                         "ex_st",
+                        "mawari_ashi",
+                        "chokusen",
                     ):
                         if ob.get(k) not in (None, ""):
                             target[k] = ob[k]
@@ -558,8 +567,19 @@ if st.session_state.pending_race_ocr:
                         except Exception:
                             pass
 
-        # 展示読み取り通りの進入順を course_order にも同期
-        if len(course_pairs) == 6:
+        # 直前情報・展示の進入順（course_order）を優先反映
+        raw_order = payload.get("course_order")
+        applied_order = False
+        if isinstance(raw_order, list) and len(raw_order) == 6:
+            try:
+                parsed_order = [int(x) for x in raw_order]
+                if set(parsed_order) == {1, 2, 3, 4, 5, 6}:
+                    apply_course_order_to_boats(parsed_order)
+                    applied_order = True
+            except Exception:
+                pass
+
+        if not applied_order and len(course_pairs) == 6:
             ordered_frames = [f for _, f in sorted(course_pairs, key=lambda x: x[0])]
             if len(set(ordered_frames)) == 6:
                 apply_course_order_to_boats(ordered_frames)
@@ -568,7 +588,7 @@ if st.session_state.pending_race_ocr:
             save_store(st.session_state.store)
 
     st.session_state.pending_race_ocr = None
-    st.toast("✅ 3枚OCR（展示進入・基本・モータ）を反映しました", icon="🚤")
+    st.toast("✅ 最大6枚OCR（出走・直前・展示・モータ）を反映しました", icon="🚤")
 
 if st.session_state.pending_odds_ocr:
     po = st.session_state.pending_odds_ocr
@@ -870,7 +890,6 @@ def score_boats(
         course = int(b.get("course", frame) or frame)
         ex_st = float(b.get("ex_st", 0.15) or 0.15)
 
-        # 展示進入コース（course）をそのまま予想スコアに反映
         base_in = 8.5 if venue == "大村" else 6.5
         course_bonus = {
             1: base_in,
@@ -882,6 +901,21 @@ def score_boats(
         }.get(course, 0.0)
         ex_bonus = max(0.0, (0.25 - (ex_time - min_ex)) * 18.0)
         st_bonus = max(0.0, (0.25 - max(0.0, ex_st)) * 12.0)
+
+        # 直前情報の回り足・直線（あれば軽く反映）
+        mawari_bonus = 0.0
+        if b.get("mawari_ashi") not in (None, ""):
+            try:
+                mawari_bonus = (float(b["mawari_ashi"]) - 6.60) * 1.4
+            except Exception:
+                mawari_bonus = 0.0
+        chokusen_bonus = 0.0
+        if b.get("chokusen") not in (None, ""):
+            try:
+                chokusen_bonus = (float(b["chokusen"]) - 7.25) * 1.4
+            except Exception:
+                chokusen_bonus = 0.0
+
         w_pen, w_badge, w_base = calc_weight_penalty(weight, gender)
 
         total = (
@@ -890,6 +924,8 @@ def score_boats(
             + course_bonus
             + ex_bonus
             + st_bonus
+            + mawari_bonus
+            + chokusen_bonus
             + w_pen
         )
         row = dict(b)
@@ -1079,7 +1115,7 @@ for r_start in (1, 7):
 dl_input = st.text_input(
     "締切時刻 (HH:MM) ※OCR自動反映 or 手入力",
     value=st.session_state.deadline,
-    placeholder="例: 17:41",
+    placeholder="例: 18:34",
     key="deadline_input",
 )
 norm_dl = normalize_deadline(dl_input)
@@ -1226,7 +1262,6 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
 # Tab 1: 予想・買い目
 # ------------------------------------------
 with tab1:
-    # 押した順番で進入が決まる 1〜6 ボタン
     st.markdown("### 🧭 進入コース切替（押した順番で 1C→6C が決定）")
     st.caption("例: 1 → 3 → 2 → 4 → 6 → 5 の順で押すと「132465」進入になります。")
     order_cols = st.columns([1, 1, 1, 1, 1, 1, 1.3, 1.3])
@@ -1256,9 +1291,10 @@ with tab1:
     seq_badges = " → ".join(
         f"{c}C:{f}号艇" for c, f in enumerate(st.session_state.course_order, start=1)
     )
+    chg_txt = " ／ 展示進入変化あり" if st.session_state.weather.get("ex_course_change") else ""
     st.markdown(
         f'<div class="course-seq-box">現在進入：<b>{order_str}</b>'
-        f' <span style="font-size:0.8rem;font-weight:700;">（{seq_badges}）</span></div>',
+        f' <span style="font-size:0.8rem;font-weight:700;">（{seq_badges}{chg_txt}）</span></div>',
         unsafe_allow_html=True,
     )
 
@@ -1386,6 +1422,8 @@ with tab1:
             w_badge = '<span class="badge-weight-heavy">重め強減点</span>'
         elif b["w_badge"] == "WARN":
             w_badge = '<span class="badge-weight-warn">やや重</span>'
+        mw = f" 回{float(b['mawari_ashi']):.2f}" if b.get("mawari_ashi") not in (None, "") else ""
+        ch = f" 直{float(b['chokusen']):.2f}" if b.get("chokusen") not in (None, "") else ""
         st.markdown(
             f'<div class="marine-card" style="padding:8px 12px;margin-bottom:6px;">'
             f'<span class="badge-frame" style="background:{fc["bg"]};color:{fc["fg"]};'
@@ -1396,64 +1434,82 @@ with tab1:
             f"勝率 {float(b['win_rate']):.2f} ／ モーター {b['motor_no'] or '-'}"
             f"({float(b['motor_rate_eff']):.1f}%) ／ 展示 {float(b['ex_time']):.2f} ／"
             f" ST .{int(round(float(b['ex_st'])*100)):02d} ／ 体重 {float(b['weight']):.1f}kg"
-            f" (基準{b['w_base']:.0f}kg / {b['w_pen']:+.2f})</span></div>",
+            f" (基準{b['w_base']:.0f}kg / {b['w_pen']:+.2f}){mw}{ch}</span></div>",
             unsafe_allow_html=True,
         )
 
 # ------------------------------------------
-# Tab 2: 出走・直前（統合・3枚OCR対応）
+# Tab 2: 出走・直前（統合・最大6枚OCR対応）
 # ------------------------------------------
 with tab2:
-    st.markdown("### 📸 競艇日和 3枚一括OCR（基本・今節展示・モータ）")
+    st.markdown("### 📸 競艇日和 一括OCR（最大6枚：基本・直前情報・展示・モータ等）")
     st.caption(
-        "「基本情報」「今節展示情報」「モータ情報」の3枚をまとめてドロップすると、"
-        "展示進入コース・締切・安定板・体重・女子(♥)・展示・モーター番号・2連対率を反映し、"
-        "モーター保持にも自動保存します。"
+        "「基本情報」「直前情報」「今節展示情報」「モータ情報」などをまとめて最大6枚までドロップできます。"
+        "直前情報の進入並び・安定板・展示進入変化・体重・女子(♥)・展示・ST・回り足・直線・モーター2連率を統合反映します。"
     )
     race_files = st.file_uploader(
-        "スクショを選択（複数枚OK）",
+        f"スクショを選択（最大{MAX_RACE_OCR_FILES}枚）",
         type=["png", "jpg", "jpeg", "webp"],
         accept_multiple_files=True,
         key="race_ocr_uploader",
     )
-    if st.button("🤖 出走・直前OCRを実行", type="primary", disabled=not race_files):
-        imgs = [Image.open(f) for f in race_files]
+    if race_files and len(race_files) > MAX_RACE_OCR_FILES:
+        st.warning(
+            f"最大{MAX_RACE_OCR_FILES}枚まで対応しています。先頭の{MAX_RACE_OCR_FILES}枚を解析します。"
+        )
+    active_race_files = (race_files or [])[:MAX_RACE_OCR_FILES]
+
+    if st.button(
+        f"🤖 出走・直前OCRを実行（{len(active_race_files)}枚）",
+        type="primary",
+        disabled=not active_race_files,
+    ):
+        imgs = [Image.open(f) for f in active_race_files]
         prompt = """
 あなたは競艇日和（kyoteibiyori.com）のスクリーンショットOCR専門家です。
-添付された複数枚の画像（基本情報・今節展示情報・モータ情報など）を1レース分として統合し、以下のJSON形式のみを返してください。
+添付された複数枚の画像（基本情報・直前情報・今節展示情報・モータ情報など、最大6枚）を1レース分として統合し、以下のJSON形式のみを返してください。
 {
-  "venue": "場名(例: 大村)",
-  "race_no": 1,
-  "deadline": "17:41",
-  "weather": {"wind_dir": "無風", "wind_speed": 0.0, "wave": 0.0, "stabilizer": true},
+  "venue": "場名(例: 浜名湖 / 大村)",
+  "race_no": 3,
+  "deadline": "18:34",
+  "course_order": [1, 4, 2, 3, 5, 6],
+  "weather": {
+    "wind_dir": "無風",
+    "wind_speed": 0.0,
+    "wave": 0.0,
+    "stabilizer": true,
+    "ex_course_change": true
+  },
   "boats": [
     {
       "frame": 1,
-      "name": "飯山晃三",
+      "name": "中村辰也",
       "gender": "M",
-      "grade": "B1",
+      "grade": "A2",
       "win_rate": 5.89,
       "motor_no": "13",
       "motor_rate": 41.4,
-      "weight": 60.7,
-      "ex_time": 6.90,
-      "tilt": -0.5,
+      "weight": 52.1,
+      "ex_time": 6.93,
+      "tilt": 0.0,
       "course": 1,
-      "ex_st": 0.20
+      "ex_st": 0.17,
+      "mawari_ashi": 6.30,
+      "chokusen": 7.29
     }
   ]
 }
 ルール:
 - 「安定板使用」バッジがあれば weather.stabilizer を true。
-- 選手名の前に♥マークがある場合は gender を "F"、なければ "M"。
-- 展示進入（前付け・枠なり変化）がある場合は、実際に進入したコース番号（1〜6）を course に反映してください。
+- 「展示進入変化」バッジがあれば weather.ex_course_change を true。
+- 直前情報画面の「進入」行は、左から1コース〜6コースに並んでいる艇番（例: 1 4 2 3 5 6）なので、course_order に [1,4,2,3,5,6] を入れ、各艇の course にも実際の進入コース番号（1〜6）を入れてください。
+- 選手名に♥マークがある場合は gender を "F"、なければ "M"。
+- 直前情報の「回り足」「直線」があれば mawari_ashi / chokusen に数値で入れてください。
 - モータ情報の「番号」行は motor_no（文字列）、「2連対率」行は motor_rate（数値）。
-- 今節展示の「前走展示」または「平均展示」を ex_time に反映。
-- 平均STの「今期」または「直近3ヶ月」を ex_st に反映。
-- 勝率が無い場合はモータ情報の「勝率」を win_rate に入れてください。
+- 展示タイムは ex_time、STは ex_st（例: .17 -> 0.17）、体重は weight、チルトは tilt。
 余計な説明文は不要です。
 """
-        with st.spinner("Gemini OCRで3枚を統合解析中..."):
+        with st.spinner(f"Gemini OCRで{len(imgs)}枚を統合解析中..."):
             parsed = call_gemini_ocr(imgs, prompt)
         if parsed:
             st.session_state.pending_race_ocr = parsed
@@ -1462,8 +1518,8 @@ with tab2:
             st.warning("JSONとして抽出できませんでした。画像の鮮明さを確認してください。")
 
     st.divider()
-    st.markdown("### 🌦 水面気象情報（手修正）")
-    wc1, wc2, wc3, wc4 = st.columns(4)
+    st.markdown("### 🌦 水面気象・直前バッジ（手修正）")
+    wc1, wc2, wc3, wc4, wc5 = st.columns([1.4, 1, 1, 1, 1.2])
     with wc1:
         st.session_state.weather["wind_dir"] = st.text_input(
             "風向", value=st.session_state.weather["wind_dir"]
@@ -1484,6 +1540,12 @@ with tab2:
         st.write("")
         st.session_state.weather["stabilizer"] = st.checkbox(
             "安定板あり", value=bool(st.session_state.weather["stabilizer"])
+        )
+    with wc5:
+        st.write("")
+        st.session_state.weather["ex_course_change"] = st.checkbox(
+            "展示進入変化",
+            value=bool(st.session_state.weather.get("ex_course_change", False)),
         )
 
     st.markdown("### ✏️ 6艇データ手修正（男52.0kg・女48.0kg基準）")
@@ -1560,13 +1622,18 @@ with tab3:
     )
 
     motor_files = st.file_uploader(
-        "📸 モーターランキング／一覧スクショをアップロード（複数枚OK）",
+        "📸 モーターランキング／一覧スクショをアップロード（最大6枚）",
         type=["png", "jpg", "jpeg", "webp"],
         accept_multiple_files=True,
         key="motor_ocr_uploader",
     )
-    if st.button("🤖 モーター画像OCRを実行", type="primary", disabled=not motor_files):
-        imgs = [Image.open(f) for f in motor_files]
+    active_motor_files = (motor_files or [])[:MAX_RACE_OCR_FILES]
+    if st.button(
+        f"🤖 モーター画像OCRを実行（{len(active_motor_files)}枚）",
+        type="primary",
+        disabled=not active_motor_files,
+    ):
+        imgs = [Image.open(f) for f in active_motor_files]
         prompt = """
 添付された競艇のモーターランキング表・モーター一覧スクリーンショットから、
 モーター番号・2連対率（%）・メモ（評価や順位など）を抽出し、以下のJSON形式のみを返してください。
