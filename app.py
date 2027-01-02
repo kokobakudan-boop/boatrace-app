@@ -25,7 +25,7 @@ STORE_PATH = Path(__file__).resolve().parent / ".boachan_store.json"
 
 WEIGHT_BASELINE = {
     "M": 52.0,  # 男子基準
-    "F": 48.0,  # 女子平均目安（約47.6〜48.2kg）
+    "F": 48.0,  # 女子平均目安
 }
 
 FRAME_COLORS = {
@@ -156,7 +156,7 @@ def save_store(store: Dict[str, Any]) -> None:
 
 
 # ==========================================
-# ページ設定 & ② ダークネイビー・ナイター風 CSS
+# ページ設定 & ダークネイビー・ナイター風 CSS
 # ==========================================
 st.set_page_config(
     page_title=APP_NAME,
@@ -185,8 +185,8 @@ h1, h2, h3, h4, h5, h6, p, label, span, div {
     color: #94A3B8 !important;
 }
 .night-card {
-    background: rgba(15, 34, 58, 0.82);
-    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(15, 34, 58, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.32);
     border-radius: 14px;
     padding: 14px 16px;
     margin-bottom: 12px;
@@ -196,11 +196,11 @@ h1, h2, h3, h4, h5, h6, p, label, span, div {
     background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(16, 185, 129, 0.14));
     border: 1px solid rgba(56, 189, 248, 0.45);
     border-radius: 16px;
-    padding: 14px 18px;
-    margin-bottom: 12px;
+    padding: 12px 16px;
+    margin-bottom: 10px;
 }
 .hero-title {
-    font-size: 1.65rem;
+    font-size: 1.5rem;
     font-weight: 900;
     letter-spacing: 0.04em;
     background: linear-gradient(90deg, #38BDF8, #34D399, #FACC15);
@@ -210,7 +210,7 @@ h1, h2, h3, h4, h5, h6, p, label, span, div {
 }
 .hero-sub {
     color: #CBD5E1;
-    font-size: 0.85rem;
+    font-size: 0.82rem;
     margin-top: 2px;
 }
 a.biyori-btn {
@@ -227,12 +227,8 @@ a.biyori-btn {
     text-decoration: none;
     border: 1px solid rgba(125, 211, 252, 0.55);
     box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
-    transition: transform 0.12s ease, opacity 0.12s ease;
     font-size: 0.95rem;
-}
-a.biyori-btn:hover {
-    opacity: 0.92;
-    transform: translateY(-1px);
+    margin-top: 6px;
 }
 .timer-bar {
     display: flex;
@@ -361,47 +357,28 @@ a.biyori-btn:hover {
     font-weight: 900;
     font-size: 0.85rem;
 }
+/* 入力欄とボタンの視認性統一 */
 div[data-baseweb="input"] input,
-div[data-baseweb="select"] > div,
 textarea {
     background-color: #0F223A !important;
     color: #F8FAFC !important;
-    border-color: rgba(56, 189, 248, 0.35) !important;
+    border-color: rgba(56, 189, 248, 0.4) !important;
 }
-/* スマホでセレクトボックスをタップしたときの入力カーソル・キーボード誘発を抑制 */
-div[data-baseweb="select"] input {
-    color: #F8FAFC !important;
-    caret-color: transparent !important;
-}
-/* ドロップダウンメニュー（白背景＆薄い文字対策） */
-div[data-baseweb="popover"],
-div[data-baseweb="popover"] > div,
-div[data-baseweb="popover"] > div > div,
-ul[role="listbox"] {
+button[kind="secondary"] {
     background-color: #0F223A !important;
     color: #F8FAFC !important;
     border: 1px solid rgba(56, 189, 248, 0.45) !important;
+    font-weight: 700 !important;
 }
-ul[role="listbox"] li,
-li[role="option"],
-li[role="option"] > div,
-li[role="option"] span {
-    background-color: #0F223A !important;
-    color: #F8FAFC !important;
-    opacity: 1 !important;
-}
-li[role="option"]:hover,
-li[role="option"]:hover > div,
-li[role="option"][aria-selected="true"],
-li[role="option"][aria-selected="true"] > div {
-    background-color: #0369A1 !important;
-    color: #FFFFFF !important;
+button[kind="secondary"]:hover {
+    background-color: #163254 !important;
+    border-color: #38BDF8 !important;
 }
 button[kind="primary"] {
-    background: linear-gradient(90deg, #EC4899, #0284C7) !important;
-    border: none !important;
+    background: linear-gradient(90deg, #0284C7, #0D9488) !important;
+    border: 1.5px solid #38BDF8 !important;
     color: #FFFFFF !important;
-    font-weight: 800 !important;
+    font-weight: 900 !important;
 }
 button[data-baseweb="tab"] {
     color: #CBD5E1 !important;
@@ -426,28 +403,6 @@ button[data-baseweb="tab"][aria-selected="true"] {
 """
 st.markdown(NIGHTER_CSS, unsafe_allow_html=True)
 
-# モバイルで selectbox の検索入力欄にソフトキーボードが出ないよう readonly/inputmode="none" を適用
-NO_KEYBOARD_SELECT_JS = """
-<script>
-(function() {
-  const doc = window.parent ? window.parent.document : document;
-  function lockSelectInputs() {
-    doc.querySelectorAll('div[data-baseweb="select"] input').forEach((inp) => {
-      inp.setAttribute('inputmode', 'none');
-      inp.setAttribute('readonly', 'readonly');
-      inp.setAttribute('autocomplete', 'off');
-      inp.style.caretColor = 'transparent';
-    });
-  }
-  lockSelectInputs();
-  if (window.__bcSelectObs) window.__bcSelectObs.disconnect();
-  window.__bcSelectObs = new MutationObserver(lockSelectInputs);
-  window.__bcSelectObs.observe(doc.body, { childList: true, subtree: true });
-})();
-</script>
-"""
-st.components.v1.html(NO_KEYBOARD_SELECT_JS, height=0)
-
 
 # ==========================================
 # Session State 初期化（開催場変更でも固定！）
@@ -457,6 +412,8 @@ def init_state() -> None:
     st.session_state.store = load_store()
   if "venue" not in st.session_state:
     st.session_state.venue = "大村"
+  if "venue_picker_open" not in st.session_state:
+    st.session_state.venue_picker_open = False
   if "race_no" not in st.session_state:
     st.session_state.race_no = 1
   if "deadline" not in st.session_state:
@@ -828,7 +785,7 @@ def render_slit_svg(boats: List[Dict[str, Any]]) -> str:
 
 
 # ==========================================
-# ヘッダー（開催場・R手動選択・競艇日和リンク・締切タイマー）
+# ヘッダー（キーボードが出ないボタン式 開催場＆R選択）
 # ==========================================
 ymd_now = today_ymd()
 st.markdown(
@@ -841,55 +798,74 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-hc1, hc2, hc3, hc4 = st.columns([2.0, 1.1, 1.2, 1.0])
-with hc1:
-  venue_list = list(VENUE_LINKS.keys())
-  v_idx = (
-      venue_list.index(st.session_state.venue)
-      if st.session_state.venue in venue_list
-      else venue_list.index("大村")
-  )
-  selected_venue = st.selectbox(
-      "開催場（データ固定）",
-      venue_list,
-      index=v_idx,
-      key="venue_select",
-  )
-  if selected_venue != st.session_state.venue:
-    st.session_state.venue = selected_venue
+# 1段目：開催場ボタン開閉 ＋ リセットボタン
+top_c1, top_c2 = st.columns([2.3, 1.0])
+with top_c1:
+  arrow = "▲ 閉じる" if st.session_state.venue_picker_open else "▼ 変更"
+  if st.button(
+      f"🏟 開催場：{st.session_state.venue}（{arrow}）",
+      key="toggle_venue_picker",
+      use_container_width=True,
+      type="primary",
+  ):
+    st.session_state.venue_picker_open = not st.session_state.venue_picker_open
     st.rerun()
-
-with hc2:
-  selected_rno = st.selectbox(
-      "レース番号",
-      list(range(1, 13)),
-      index=max(0, min(11, int(st.session_state.race_no) - 1)),
-      format_func=lambda x: f"{x}R",
-      key="race_no_select",
-  )
-  if selected_rno != st.session_state.race_no:
-    st.session_state.race_no = selected_rno
-    st.rerun()
-
-with hc3:
-  dl_input = st.text_input(
-      "締切時刻 (HH:MM)",
-      value=st.session_state.deadline,
-      placeholder="例: 20:15",
-      key="deadline_input",
-  )
-  norm_dl = normalize_deadline(dl_input)
-  if dl_input.strip() == "" and st.session_state.deadline != "":
-    st.session_state.deadline = ""
-  elif norm_dl and norm_dl != st.session_state.deadline:
-    st.session_state.deadline = norm_dl
-
-with hc4:
-  st.write("")
-  if st.button("🔄 リセット", use_container_width=True):
+with top_c2:
+  if st.button("🔄 リセット", key="reset_btn", use_container_width=True):
     reset_current_race()
     st.toast("このレースの入力データをリセットしました", icon="🔄")
     st.rerun()
+
+# 24場ボタンパネル（白背景なし・キーボード絶対に出ない）
+if st.session_state.venue_picker_open:
+  st.markdown('<div class="night-card">', unsafe_allow_html=True)
+  st.caption("タップで即切替（開催場を変えても入力データは保持されます）")
+  venue_list = list(VENUE_LINKS.keys())
+  for row_start in range(0, len(venue_list), 4):
+    v_cols = st.columns(4)
+    for idx, v_name in enumerate(venue_list[row_start : row_start + 4]):
+      is_cur = v_name == st.session_state.venue
+      with v_cols[idx]:
+        if st.button(
+            v_name,
+            key=f"v_pick_{v_name}",
+            use_container_width=True,
+            type="primary" if is_cur else "secondary",
+        ):
+          st.session_state.venue = v_name
+          st.session_state.venue_picker_open = False
+          st.rerun()
+  st.markdown("</div>", unsafe_allow_html=True)
+
+# 2段目：レース番号 1R〜12R ボタン（6個×2段・1タップ切替）
+st.caption("レース番号（1タップ切替）")
+for r_start in (1, 7):
+  r_cols = st.columns(6)
+  for i in range(6):
+    r_num = r_start + i
+    is_r = r_num == int(st.session_state.race_no)
+    with r_cols[i]:
+      if st.button(
+          f"{r_num}R",
+          key=f"r_pick_{r_num}",
+          use_container_width=True,
+          type="primary" if is_r else "secondary",
+      ):
+        st.session_state.race_no = r_num
+        st.rerun()
+
+# 3段目：締切時刻入力（必要な時だけタップして入力）
+dl_input = st.text_input(
+    "締切時刻 (HH:MM) ※OCR自動反映 or 手入力",
+    value=st.session_state.deadline,
+    placeholder="例: 20:15",
+    key="deadline_input",
+)
+norm_dl = normalize_deadline(dl_input)
+if dl_input.strip() == "" and st.session_state.deadline != "":
+  st.session_state.deadline = ""
+elif norm_dl and norm_dl != st.session_state.deadline:
+  st.session_state.deadline = norm_dl
 
 urls = get_official_urls(
     st.session_state.venue, st.session_state.race_no, ymd_now
@@ -1195,21 +1171,23 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
         f" 体重 {float(b['weight']):.1f}kg）",
         expanded=(i == 0),
     ):
-      r1 = st.columns([2, 1, 1, 1, 1])
+      r1 = st.columns([2, 1.2, 1.5, 1.2, 1.2])
       b["name"] = r1[0].text_input("選手名", b["name"], key=f"b_name_{f}")
-      g_choice = r1[1].selectbox(
+      g_choice = r1[1].radio(
           "性別",
           ["男", "女"],
           index=1 if g_cur == "F" else 0,
+          horizontal=True,
           key=f"b_gen_{f}",
       )
       b["gender"] = "F" if g_choice == "女" else "M"
-      b["grade"] = r1[2].selectbox(
+      b["grade"] = r1[2].radio(
           "級",
           ["A1", "A2", "B1", "B2"],
           index=["A1", "A2", "B1", "B2"].index(b["grade"])
           if b["grade"] in ["A1", "A2", "B1", "B2"]
           else 2,
+          horizontal=True,
           key=f"b_gr_{f}",
       )
       b["win_rate"] = r1[3].number_input(
@@ -1234,10 +1212,11 @@ deadline は締切時刻の "HH:MM"、gender は "M" または "F" にしてく�
       b["ex_time"] = r2[2].number_input(
           "展示タイム", 6.00, 8.00, float(b["ex_time"]), 0.01, key=f"b_ex_{f}"
       )
-      b["course"] = r2[3].selectbox(
+      b["course"] = r2[3].radio(
           "進入コース",
           [1, 2, 3, 4, 5, 6],
           index=max(0, min(5, int(b["course"]) - 1)),
+          horizontal=True,
           key=f"b_cr_{f}",
       )
       b["ex_st"] = r2[4].number_input(
