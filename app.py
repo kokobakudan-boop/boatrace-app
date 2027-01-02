@@ -167,6 +167,9 @@ st.set_page_config(
 
 NIGHTER_CSS = """
 <style>
+:root {
+    color-scheme: dark;
+}
 .stApp {
     background: linear-gradient(160deg, #061325 0%, #0A1E36 45%, #0D2B3E 100%);
     color: #F1F5F9;
@@ -365,6 +368,35 @@ textarea {
     color: #F8FAFC !important;
     border-color: rgba(56, 189, 248, 0.35) !important;
 }
+/* スマホでセレクトボックスをタップしたときの入力カーソル・キーボード誘発を抑制 */
+div[data-baseweb="select"] input {
+    color: #F8FAFC !important;
+    caret-color: transparent !important;
+}
+/* ドロップダウンメニュー（白背景＆薄い文字対策） */
+div[data-baseweb="popover"],
+div[data-baseweb="popover"] > div,
+div[data-baseweb="popover"] > div > div,
+ul[role="listbox"] {
+    background-color: #0F223A !important;
+    color: #F8FAFC !important;
+    border: 1px solid rgba(56, 189, 248, 0.45) !important;
+}
+ul[role="listbox"] li,
+li[role="option"],
+li[role="option"] > div,
+li[role="option"] span {
+    background-color: #0F223A !important;
+    color: #F8FAFC !important;
+    opacity: 1 !important;
+}
+li[role="option"]:hover,
+li[role="option"]:hover > div,
+li[role="option"][aria-selected="true"],
+li[role="option"][aria-selected="true"] > div {
+    background-color: #0369A1 !important;
+    color: #FFFFFF !important;
+}
 button[kind="primary"] {
     background: linear-gradient(90deg, #EC4899, #0284C7) !important;
     border: none !important;
@@ -393,6 +425,28 @@ button[data-baseweb="tab"][aria-selected="true"] {
 </style>
 """
 st.markdown(NIGHTER_CSS, unsafe_allow_html=True)
+
+# モバイルで selectbox の検索入力欄にソフトキーボードが出ないよう readonly/inputmode="none" を適用
+NO_KEYBOARD_SELECT_JS = """
+<script>
+(function() {
+  const doc = window.parent ? window.parent.document : document;
+  function lockSelectInputs() {
+    doc.querySelectorAll('div[data-baseweb="select"] input').forEach((inp) => {
+      inp.setAttribute('inputmode', 'none');
+      inp.setAttribute('readonly', 'readonly');
+      inp.setAttribute('autocomplete', 'off');
+      inp.style.caretColor = 'transparent';
+    });
+  }
+  lockSelectInputs();
+  if (window.__bcSelectObs) window.__bcSelectObs.disconnect();
+  window.__bcSelectObs = new MutationObserver(lockSelectInputs);
+  window.__bcSelectObs.observe(doc.body, { childList: true, subtree: true });
+})();
+</script>
+"""
+st.components.v1.html(NO_KEYBOARD_SELECT_JS, height=0)
 
 
 # ==========================================
