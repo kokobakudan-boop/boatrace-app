@@ -230,40 +230,6 @@ a.biyori-btn {
     font-size: 0.95rem;
     margin-top: 6px;
 }
-.timer-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    background: rgba(10, 26, 46, 0.95);
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    border-radius: 12px;
-    padding: 10px 14px;
-    margin: 4px 0 8px 0;
-}
-.timer-label {
-    font-size: 0.85rem;
-    color: #CBD5E1;
-    font-weight: 700;
-}
-.timer-clock {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 1.35rem;
-    font-weight: 900;
-    letter-spacing: 0.06em;
-    color: #38BDF8;
-}
-.timer-warn {
-    color: #FACC15 !important;
-    text-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
-}
-.timer-danger {
-    color: #EF4444 !important;
-    text-shadow: 0 0 12px rgba(239, 68, 68, 0.55);
-}
-.timer-expired {
-    color: #94A3B8 !important;
-}
 .bet-grid {
     display: flex;
     flex-wrap: wrap;
@@ -357,11 +323,32 @@ a.biyori-btn {
     font-weight: 900;
     font-size: 0.85rem;
 }
+/* テキスト入力欄（外側ラッパーまで暗色化） */
+[data-baseweb="base-input"],
+[data-baseweb="input"],
+div[data-baseweb="input"] > div,
 div[data-baseweb="input"] input,
 textarea {
     background-color: #0F223A !important;
     color: #F8FAFC !important;
-    border-color: rgba(56, 189, 248, 0.4) !important;
+    border-color: rgba(56, 189, 248, 0.45) !important;
+}
+div[data-baseweb="input"] input::placeholder,
+textarea::placeholder {
+    color: #94A3B8 !important;
+}
+/* リンクボタン（st.link_button の白背景対策） */
+[data-testid="stLinkButton"] > a,
+[data-testid="stLinkButton"] button,
+a[data-testid="stBaseLinkButton-secondary"] {
+    background: #0F223A !important;
+    color: #F8FAFC !important;
+    border: 1px solid rgba(56, 189, 248, 0.45) !important;
+    font-weight: 800 !important;
+}
+[data-testid="stLinkButton"] > a:hover {
+    background: #163254 !important;
+    border-color: #38BDF8 !important;
 }
 button[kind="secondary"] {
     background-color: #0F223A !important;
@@ -877,7 +864,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 締切カウントダウン（JST基準・5分前黄／3分前赤・iframe内完結）
+# 締切カウントダウン（JST基準・5分前黄／3分前赤・折り返し防止）
 dl_display = st.session_state.deadline
 if dl_display:
   timer_html = f"""
@@ -896,7 +883,7 @@ if dl_display:
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
+          gap: 10px;
           background: rgba(10, 26, 46, 0.96);
           border: 1px solid rgba(56, 189, 248, 0.45);
           border-radius: 12px;
@@ -904,16 +891,19 @@ if dl_display:
           box-sizing: border-box;
         }}
         .timer-label {{
-          font-size: 0.9rem;
+          font-size: 0.88rem;
           color: #CBD5E1;
           font-weight: 700;
+          min-width: 0;
         }}
         .timer-clock {{
           font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-          font-size: 1.35rem;
+          font-size: 1.25rem;
           font-weight: 900;
-          letter-spacing: 0.06em;
+          letter-spacing: 0.05em;
           color: #38BDF8;
+          white-space: nowrap;
+          flex-shrink: 0;
         }}
         .timer-warn {{ color: #FACC15 !important; }}
         .timer-danger {{ color: #EF4444 !important; }}
@@ -986,12 +976,15 @@ else:
       <style>
         html, body { margin: 0; padding: 0; background: transparent; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
         .timer-bar {
-          display: flex; align-items: center; justify-content: space-between; gap: 12px;
+          display: flex; align-items: center; justify-content: space-between; gap: 10px;
           background: rgba(10, 26, 46, 0.96); border: 1px solid rgba(56, 189, 248, 0.35);
           border-radius: 12px; padding: 10px 14px; box-sizing: border-box;
         }
-        .timer-label { font-size: 0.85rem; color: #CBD5E1; font-weight: 700; }
-        .timer-clock { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.35rem; font-weight: 900; color: #94A3B8; }
+        .timer-label { font-size: 0.85rem; color: #CBD5E1; font-weight: 700; min-width: 0; }
+        .timer-clock {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          font-size: 1.25rem; font-weight: 900; color: #94A3B8; white-space: nowrap; flex-shrink: 0;
+        }
       </style>
     </head>
     <body>
@@ -1002,7 +995,7 @@ else:
     </body>
     </html>
     """
-st.components.v1.html(timer_html, height=64)
+st.components.v1.html(timer_html, height=66)
 
 motors_for_venue = st.session_state.store.get("motors", {}).get(
     st.session_state.venue, {}
