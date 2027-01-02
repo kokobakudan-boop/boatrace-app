@@ -527,7 +527,7 @@ if st.session_state.pending_odds_ocr:
 
 
 # ==========================================
-# Gemini OCR ヘルパー（REST v1beta ＋ ListModels 自動取得）
+# Gemini OCR ヘルパー（REST v1beta ＋ 最新3.x Flash最優先）
 # ==========================================
 def get_gemini_api_key() -> str:
   key = os.getenv("GEMINI_API_KEY", "")
@@ -593,13 +593,26 @@ def _list_available_models(api_key: str) -> List[str]:
     names: List[str] = []
     for m in res.get("models", []):
       methods = m.get("supportedGenerationMethods", []) or []
-      if "generateContent" in methods:
-        name = str(m.get("name", "")).replace("models/", "")
-        if "gemini" in name and "embedding" not in name:
-          names.append(name)
+      if "generateContent" not in methods:
+        continue
+      name = str(m.get("name", "")).replace("models/", "")
+      if "gemini" not in name:
+        continue
+      if any(
+          bad in name
+          for bad in ("embedding", "image", "tts", "audio", "robotics", "veo")
+      ):
+        continue
+      names.append(name)
     names.sort(
         key=lambda n: (
-            0 if "2.5-flash" in n else (1 if "flash" in n else 2),
+            0
+            if "3.5-flash-lite" in n
+            else (
+                1
+                if "3.8-flash" in n
+                else (2 if "flash-lite" in n else (3 if "flash" in n else 4))
+            ),
             n,
         )
     )
@@ -625,9 +638,8 @@ def call_gemini_ocr(images: List[Image.Image], prompt: str) -> Any:
   discovered = _list_available_models(api_key)
   candidates: List[str] = []
   for n in [
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite",
-      "gemini-2.0-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
       *discovered,
   ]:
     if n and n not in candidates:
@@ -654,7 +666,7 @@ def call_gemini_ocr(images: List[Image.Image], prompt: str) -> Any:
       except Exception:
         pass
       errors.append(f"{model_name}: HTTP {e.code} {body}")
-      if e.code == 404:
+      if e.code in (404, 429):
         continue
       break
     except Exception as e:
