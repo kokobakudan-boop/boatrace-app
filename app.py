@@ -529,7 +529,7 @@ if st.session_state.pending_odds_ocr:
 
 
 # ==========================================
-# Gemini OCR ヘルパー（list 返却ガード付き）
+# Gemini OCR ヘルパー（モデル候補フォールバック対応）
 # ==========================================
 def get_gemini_api_key() -> str:
   key = os.getenv("GEMINI_API_KEY", "")
@@ -578,10 +578,30 @@ def call_gemini_ocr(images: List[Image.Image], prompt: str) -> Any:
         " google-generativeai を追加して再起動してください。"
     )
     return None
+
   genai.configure(api_key=api_key)
-  model = genai.GenerativeModel("gemini-2.0-flash")
-  resp = model.generate_content([prompt] + images)
-  return parse_json_safe(getattr(resp, "text", ""))
+  candidates = [
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-2.0-flash-001",
+  ]
+  last_err = None
+  for model_name in candidates:
+    try:
+      model = genai.GenerativeModel(model_name)
+      resp = model.generate_content([prompt] + images)
+      return parse_json_safe(getattr(resp, "text", ""))
+    except Exception as e:
+      last_err = e
+      err_str = str(e)
+      if (
+          "404" in err_str
+          or "NotFound" in type(e).__name__
+          or "not found" in err_str.lower()
+      ):
+        continue
+      raise
+  raise last_err
 
 
 def normalize_odds_payload(data: Any) -> Dict[str, float]:
