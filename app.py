@@ -1003,14 +1003,39 @@ with tab1:
   st.markdown(render_slit_svg(st.session_state.boats), unsafe_allow_html=True)
 
   st.markdown("### 📊 6艇評価（男女別体重基準）")
+
+  # 横並びの女子トグルバー（1〜6号艇）
+  g_cols = st.columns([1, 1, 1, 1, 1, 1, 1.3, 1.3])
+  for idx in range(6):
+    b_raw = st.session_state.boats[idx]
+    f_num = int(b_raw["frame"])
+    is_f = str(b_raw.get("gender", "M")).upper() == "F"
+    label = f"♀ {f_num}" if is_f else f"♂ {f_num}"
+    with g_cols[idx]:
+      if st.button(
+          label,
+          key=f"gender_toggle_{f_num}",
+          use_container_width=True,
+          type="primary" if is_f else "secondary",
+      ):
+        b_raw["gender"] = "M" if is_f else "F"
+        st.rerun()
+  with g_cols[6]:
+    if st.button("全員男", key="all_male_btn", use_container_width=True):
+      for b_raw in st.session_state.boats:
+        b_raw["gender"] = "M"
+      st.rerun()
+  with g_cols[7]:
+    if st.button("全員女", key="all_female_btn", use_container_width=True):
+      for b_raw in st.session_state.boats:
+        b_raw["gender"] = "F"
+      st.rerun()
+
   for b in sorted(scored_boats, key=lambda x: x["score"], reverse=True):
     f = int(b["frame"])
     fc = FRAME_COLORS[f]
-    g_badge = (
-        '<span class="badge-gender-f">女</span>'
-        if b["gender"] == "F"
-        else ""
-    )
+    is_female = b["gender"] == "F"
+    g_badge = '<span class="badge-gender-f">女</span>' if is_female else ""
     w_badge = ""
     if b["w_badge"] == "HEAVY":
       w_badge = '<span class="badge-weight-heavy">重め強減点</span>'
